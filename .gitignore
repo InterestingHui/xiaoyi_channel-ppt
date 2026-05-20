@@ -21,3 +21,4 @@ error.log
 
 # Graphify cache
 graphify-out/cache/
+graphify-out/.graphify_*
