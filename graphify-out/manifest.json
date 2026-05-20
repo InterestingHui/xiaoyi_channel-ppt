@@ -1,0 +1,26 @@
+{
+  "version": "0.7.19",
+  "timestamp": "2026-05-17T18:24:42.854374",
+  "root": "/home/xy_channel/xy_channel",
+  "files_scanned": 93,
+  "files_skipped_sensitive": 2,
+  "total_words": 70785,
+  "graph": {
+    "nodes": 641,
+    "edges": 1478,
+    "communities": 60,
+    "hyperedges": 15
+  },
+  "extraction": {
+    "ast_nodes": 479,
+    "ast_edges": 1358,
+    "semantic_nodes": 251,
+    "semantic_edges": 248
+  },
+  "outputs": [
+    "graphify-out/graph.json",
+    "graphify-out/graph.html",
+    "graphify-out/graphrag.json",
+    "graphify-out/GRAPH_REPORT.md"
+  ]
+}

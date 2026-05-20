@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>xy_channel 架构图谱</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #0f172a; color: #e2e8f0; overflow: hidden; }
+
+#app { display: flex; height: 100vh; }
+
+/* Sidebar */
+#sidebar {
+  width: 340px; min-width: 340px; background: #1e293b; border-right: 1px solid #334155;
+  display: flex; flex-direction: column; overflow-y: auto;
+}
+#sidebar h1 { padding: 20px; font-size: 18px; background: #0f172a; border-bottom: 1px solid #334155; }
+#sidebar h1 span { color: #38bdf8; }
+
+.module-card {
+  padding: 14px 20px; border-bottom: 1px solid #334155; cursor: pointer; transition: all .2s;
+}
+.module-card:hover { background: #334155; }
+.module-card.active { background: #1e3a5f; border-left: 3px solid #38bdf8; }
+
+.module-card .mc-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.module-card .mc-meta { font-size: 12px; color: #94a3b8; }
+.module-card .mc-files { font-size: 11px; color: #64748b; margin-top: 4px; line-height: 1.5; max-height: 0; overflow: hidden; transition: max-height .3s; }
+.module-card.active .mc-files { max-height: 200px; }
+
+/* Graph area */
+#graph-area { flex: 1; position: relative; }
+canvas { display: block; }
+
+/* Tooltip */
+#tooltip {
+  position: absolute; display: none; background: #1e293b; border: 1px solid #475569;
+  border-radius: 8px; padding: 12px 16px; max-width: 320px; font-size: 13px;
+  pointer-events: none; z-index: 100; box-shadow: 0 4px 20px rgba(0,0,0,.4);
+}
+#tooltip h3 { color: #38bdf8; margin-bottom: 6px; font-size: 14px; }
+#tooltip .tt-detail { color: #94a3b8; font-size: 12px; line-height: 1.6; }
+
+/* Legend */
+#legend {
+  position: absolute; bottom: 16px; left: 16px; background: #1e293bcc; border-radius: 8px;
+  padding: 12px 16px; font-size: 12px; backdrop-filter: blur(8px);
+}
+#legend .leg-item { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+#legend .leg-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+/* Controls */
+#controls {
+  position: absolute; top: 16px; right: 16px; display: flex; gap: 8px;
+}
+#controls button {
+  background: #1e293bcc; border: 1px solid #475569; color: #e2e8f0;
+  padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px;
+  backdrop-filter: blur(8px); transition: all .2s;
+}
+#controls button:hover { background: #334155; }
+#controls button.active { background: #0ea5e9; color: #fff; border-color: #0ea5e9; }
+
+/* Search */
+#search-box {
+  padding: 10px 20px; border-bottom: 1px solid #334155;
+}
+#search-box input {
+  width: 100%; padding: 8px 12px; background: #0f172a; border: 1px solid #475569;
+  border-radius: 6px; color: #e2e8f0; font-size: 13px; outline: none;
+}
+#search-box input:focus { border-color: #38bdf8; }
+
+/* Stats bar */
+#stats {
+  position: absolute; top: 16px; left: 16px; background: #1e293bcc;
+  border-radius: 8px; padding: 8px 14px; font-size: 12px; color: #94a3b8;
+  backdrop-filter: blur(8px);
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <h1>xy_channel <span>架构图谱</span></h1>
+    <div id="search-box"><input type="text" id="search" placeholder="搜索模块..."></div>
+    <div id="module-list"></div>
+  </div>
+  <div id="graph-area">
+    <canvas id="canvas"></canvas>
+    <div id="stats"></div>
+    <div id="controls">
+      <button id="btn-all" class="active">全部</button>
+      <button id="btn-core">核心</button>
+      <button id="btn-tools">工具</button>
+      <button id="btn-service">服务</button>
+    </div>
+    <div id="tooltip"><h3></h3><div class="tt-detail"></div></div>
+    <div id="legend"></div>
+  </div>
+</div>
+
+<script>
+const MODULES = [
+  {
+    id: 'entry', name: '插件入口', layer: '入口层',
+    desc: 'OpenClaw 插件注册、生命周期管理、Hook 注入',
+    files: ['index.ts'],
+    color: '#f59e0b', size: 40, category: 'core'
+  },
+  {
+    id: 'channel', name: '频道插件', layer: '频道层',
+    desc: '消息路由、会话管理、WebSocket 监控、出站投递',
+    files: ['src/channel.ts', 'src/bot.ts', 'src/monitor.ts', 'src/outbound.ts'],
+    color: '#3b82f6', size: 48, category: 'core'
+  },
+  {
+    id: 'provider', name: 'Provider 提供者', layer: '提供者层',
+    desc: 'LLM 请求封装、流式响应、动态 Header 注入、指数退避重试',
+    files: ['src/provider.ts'],
+    color: '#8b5cf6', size: 38, category: 'core'
+  },
+  {
+    id: 'protocol', name: 'A2A 协议层', layer: '协议层',
+    desc: 'WebSocket 连接管理、心跳、A2A JSON-RPC 2.0 消息解析',
+    files: ['src/websocket.ts', 'src/heartbeat.ts', 'src/types.ts'],
+    color: '#ec4899', size: 42, category: 'core'
+  },
+  {
+    id: 'dispatcher', name: '应答调度器', layer: '频道层',
+    desc: '流式回复管理、状态更新、Steer 模式、文件下载',
+    files: ['src/reply-dispatcher.ts', 'src/steer-injector.ts', 'src/file-download.ts'],
+    color: '#06b6d4', size: 40, category: 'core'
+  },
+  {
+    id: 'parser', name: '消息解析/格式化', layer: '协议层',
+    desc: 'A2A 消息解析、命令构造、响应格式化',
+    files: ['src/parser.ts', 'src/formatter.ts', 'src/config.ts', 'src/config-schema.ts'],
+    color: '#14b8a6', size: 34, category: 'core'
+  },
+  {
+    id: 'tools', name: '设备工具集', layer: '工具层',
+    desc: '40+ 设备工具：日历、闹钟、联系人、文件、邮件、照片、位置等',
+    files: ['src/tools/ (40+ files)', 'src/tools/session-manager.ts', 'src/tools/device-tool-map.ts'],
+    color: '#22c55e', size: 52, category: 'tools'
+  },
+  {
+    id: 'schema-factory', name: 'Schema 工厂', layer: '工具层',
+    desc: '动态生成工具 Schema、工具注册映射',
+    files: ['src/tools/schema-tool-factory.ts', 'src/tools/get-*-tool-schema.ts'],
+    color: '#84cc16', size: 30, category: 'tools'
+  },
+  {
+    id: 'upload', name: '文件上传服务', layer: '服务层',
+    desc: 'OSMS 三阶段上传：Prepare → Upload → Complete',
+    files: ['src/file-upload.ts'],
+    color: '#f97316', size: 30, category: 'service'
+  },
+  {
+    id: 'push', name: '推送服务', layer: '服务层',
+    desc: 'HTTP Push 通知、多 pushId 广播、推送结果查询',
+    files: ['src/push.ts'],
+    color: '#ef4444', size: 28, category: 'service'
+  },
+  {
+    id: 'skill', name: '技能检索', layer: '服务层',
+    desc: 'Prompt 构建前搜索相关技能，注入上下文',
+    files: ['src/skill-retriever/'],
+    color: '#a855f7', size: 28, category: 'service'
+  },
+  {
+    id: 'config-mgr', name: '配置管理器', layer: '服务层',
+    desc: 'PushId 持久化、会话级配置、运行时状态管理',
+    files: ['src/utils/config-manager.ts', 'src/utils/runtime-manager.ts'],
+    color: '#64748b', size: 26, category: 'service'
+  },
+  {
+    id: 'self-evo', name: '自我进化系统', layer: '服务层',
+    desc: '用户自定义行为捕获、技能保存、关键词匹配',
+    files: ['src/self-evolution-handler.ts', 'src/self-evolution-keyword.ts', 'src/utils/self-evolution-manager.ts'],
+    color: '#e879f9', size: 28, category: 'service'
+  },
+  {
+    id: 'task-mgr', name: '任务管理器', layer: '服务层',
+    desc: 'Session 级 taskId 追踪、引用计数、Steer 锁',
+    files: ['src/task-manager.ts'],
+    color: '#fb923c', size: 22, category: 'service'
+  },
+  {
+    id: 'cspl', name: 'CSPL 客户端', layer: '外部',
+    desc: 'Python 脚本调用 CSPL 安全检测 API',
+    files: ['cspl_client.py'],
+    color: '#78716c', size: 20, category: 'service'
+  }
+];
+
+// Module connections (directed: source -> target, with label)
+const CONNECTIONS = [
+  { from: 'entry', to: 'channel', label: '注册频道', style: 'solid' },
+  { from: 'entry', to: 'provider', label: '注册提供者', style: 'solid' },
+  { from: 'entry', to: 'skill', label: '配置检索器', style: 'solid' },
+  { from: 'entry', to: 'self-evo', label: 'Hook注入', style: 'dashed' },
+  { from: 'entry', to: 'cspl', label: '安全Hook', style: 'dashed' },
+  { from: 'channel', to: 'protocol', label: 'WebSocket连接', style: 'solid' },
+  { from: 'channel', to: 'dispatcher', label: '创建调度器', style: 'solid' },
+  { from: 'channel', to: 'parser', label: '消息解析', style: 'solid' },
+  { from: 'channel', to: 'monitor', label: '健康检查', style: 'dashed' },
+  { from: 'channel', to: 'push', label: '出站推送', style: 'solid' },
+  { from: 'channel', to: 'outbound', label: '消息投递', style: 'solid' },
+  { from: 'provider', to: 'dispatcher', label: '流式响应', style: 'solid' },
+  { from: 'provider', to: 'self-evo', label: 'Prompt注入', style: 'dashed' },
+  { from: 'provider', to: 'skill', label: '技能上下文', style: 'dashed' },
+  { from: 'protocol', to: 'parser', label: '消息路由', style: 'solid' },
+  { from: 'protocol', to: 'dispatcher', label: '回复发送', style: 'solid' },
+  { from: 'protocol', to: 'tools', label: '命令执行', style: 'solid' },
+  { from: 'dispatcher', to: 'protocol', label: 'A2A回复', style: 'solid' },
+  { from: 'dispatcher', to: 'upload', label: '文件上传', style: 'dashed' },
+  { from: 'tools', to: 'protocol', label: '设备命令', style: 'solid' },
+  { from: 'tools', to: 'schema-factory', label: 'Schema生成', style: 'solid' },
+  { from: 'tools', to: 'upload', label: '文件上传', style: 'dashed' },
+  { from: 'tools', to: 'parser', label: '命令构造', style: 'dashed' },
+  { from: 'push', to: 'protocol', label: 'Webhook', style: 'dashed' },
+  { from: 'config-mgr', to: 'channel', label: 'PushId', style: 'dashed' },
+  { from: 'config-mgr', to: 'push', label: 'PushId配置', style: 'dashed' },
+  { from: 'task-mgr', to: 'dispatcher', label: 'taskId', style: 'dashed' },
+  { from: 'skill', to: 'provider', label: '技能注入', style: 'dashed' },
+];
+
+// Merge outbound into channel for simplicity
+const MODULE_MAP = {};
+MODULES.forEach(m => MODULE_MAP[m.id] = m);
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+let W, H, nodes = [], hovered = null, selected = null, filter = 'all';
+let animFrame, inited = false;
+
+function resize() {
+  const area = document.getElementById('graph-area');
+  W = area.clientWidth;
+  H = area.clientHeight;
+  canvas.width = W * devicePixelRatio;
+  canvas.height = H * devicePixelRatio;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  if (!inited) { layoutNodes(); inited = true; }
+}
+
+function layoutNodes() {
+  const cx = W / 2, cy = H / 2;
+  const layers = {
+    '入口层': { r: 60, angle: -Math.PI/2 },
+    '频道层': { r: 180, angle: -Math.PI/4 },
+    '提供者层': { r: 180, angle: Math.PI/4 },
+    '协议层': { r: 290, angle: 0 },
+    '工具层': { r: 400, angle: -Math.PI/6 },
+    '服务层': { r: 400, angle: Math.PI/3 },
+    '外部': { r: 400, angle: Math.PI/2 },
+  };
+
+  // Group modules by layer
+  const groups = {};
+  MODULES.forEach(m => {
+    if (!groups[m.layer]) groups[m.layer] = [];
+    groups[m.layer].push(m);
+  });
+
+  nodes = [];
+  Object.entries(groups).forEach(([layer, mods]) => {
+    const cfg = layers[layer];
+    if (!cfg) return;
+    const count = mods.length;
+    const spread = count > 1 ? 0.4 : 0;
+    mods.forEach((m, i) => {
+      const angleOffset = count > 1 ? (i / (count - 1) - 0.5) * spread * 2 : 0;
+      const a = cfg.angle + angleOffset;
+      nodes.push({
+        ...m,
+        x: cx + Math.cos(a) * cfg.r,
+        y: cy + Math.sin(a) * cfg.r,
+        vx: 0, vy: 0
+      });
+    });
+  });
+}
+
+function getNode(id) { return nodes.find(n => n.id === id); }
+
+function getVisibleConnections() {
+  const visibleIds = new Set(nodes.filter(n => filter === 'all' || n.category === filter || filter === 'core' && n.category === 'core').map(n => n.id));
+  return CONNECTIONS.filter(c => visibleIds.has(c.from) && visibleIds.has(c.to));
+}
+
+function getVisibleNodes() {
+  if (filter === 'all') return nodes;
+  if (filter === 'core') return nodes.filter(n => n.category === 'core');
+  if (filter === 'tools') return nodes.filter(n => n.category === 'tools' || n.id === 'protocol' || n.id === 'parser');
+  if (filter === 'service') return nodes.filter(n => n.category === 'service' || n.id === 'channel' || n.id === 'provider' || n.id === 'protocol');
+  return nodes;
+}
+
+function drawArrow(fromX, fromY, toX, toY, color, dashed, label) {
+  const dx = toX - fromX, dy = toY - fromY;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  if (dist < 1) return;
+
+  // Shorten to not overlap with nodes
+  const fromNode = getClosestNode(fromX, fromY);
+  const toNode = getClosestNode(toX, toY);
+  const shorten = 30;
+  const ux = dx/dist, uy = dy/dist;
+  const sx = fromX + ux * shorten, sy = fromY + uy * shorten;
+  const ex = toX - ux * shorten, ey = toY - uy * shorten;
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.6;
+  if (dashed) ctx.setLineDash([6, 4]);
+  else ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+
+  // Arrowhead
+  const headLen = 10;
+  const angle = Math.atan2(ey - sy, ex - sx);
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - headLen * Math.cos(angle - 0.4), ey - headLen * Math.sin(angle - 0.4));
+  ctx.lineTo(ex - headLen * Math.cos(angle + 0.4), ey - headLen * Math.sin(angle + 0.4));
+  ctx.closePath();
+  ctx.fill();
+
+  // Label
+  if (label) {
+    const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+    ctx.globalAlpha = 0.8;
+    ctx.font = '11px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(label).width + 8;
+    ctx.fillStyle = '#1e293bdd';
+    ctx.fillRect(mx - tw/2, my - 8, tw, 16);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(label, mx, my);
+  }
+  ctx.restore();
+}
+
+function getClosestNode(x, y) {
+  let best = null, bestD = Infinity;
+  nodes.forEach(n => {
+    const d = Math.hypot(n.x - x, n.y - y);
+    if (d < bestD) { bestD = d; best = n; }
+  });
+  return best;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  const visibleNodes = getVisibleNodes();
+  const visibleIds = new Set(visibleNodes.map(n => n.id));
+
+  // Draw connections
+  CONNECTIONS.forEach(c => {
+    if (!visibleIds.has(c.from) || !visibleIds.has(c.to)) return;
+    const from = getNode(c.from), to = getNode(c.to);
+    if (!from || !to) return;
+
+    let color = '#475569';
+    let alpha = 0.4;
+    if (hovered && (hovered.id === c.from || hovered.id === c.to)) {
+      color = '#38bdf8';
+      alpha = 0.9;
+    }
+    if (selected && (selected.id === c.from || selected.id === c.to)) {
+      color = '#fbbf24';
+      alpha = 0.9;
+    }
+
+    ctx.globalAlpha = alpha;
+    drawArrow(from.x, from.y, to.x, to.y, color, c.style === 'dashed', c.label);
+    ctx.globalAlpha = 1;
+  });
+
+  // Draw nodes
+  visibleNodes.forEach(n => {
+    const isHovered = hovered && hovered.id === n.id;
+    const isSelected = selected && selected.id === n.id;
+    const isConnected = (hovered || selected) && CONNECTIONS.some(c =>
+      ((c.from === (hovered||selected).id && c.to === n.id) ||
+       (c.to === (hovered||selected).id && c.from === n.id)));
+    const dimmed = (hovered || selected) && !isHovered && !isSelected && !isConnected;
+
+    const r = n.size * (isHovered ? 1.15 : 1);
+
+    // Glow
+    if (isHovered || isSelected) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(n.x, n.y, r*0.5, n.x, n.y, r*2);
+      grad.addColorStop(0, n.color + '44');
+      grad.addColorStop(1, n.color + '00');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r*2, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Circle
+    ctx.save();
+    ctx.globalAlpha = dimmed ? 0.3 : 1;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, r, 0, Math.PI*2);
+    ctx.fillStyle = n.color + (isHovered || isSelected ? 'ff' : '33');
+    ctx.fill();
+    ctx.strokeStyle = n.color;
+    ctx.lineWidth = isSelected ? 3 : isHovered ? 2.5 : 1.5;
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = dimmed ? '#475569' : '#e2e8f0';
+    ctx.font = `${isHovered || isSelected ? 'bold ' : ''}13px -apple-system, "PingFang SC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.name, n.x, n.y);
+    ctx.restore();
+  });
+
+  // Stats
+  document.getElementById('stats').textContent =
+    `${visibleNodes.length} 模块 · ${CONNECTIONS.filter(c => visibleIds.has(c.from) && visibleIds.has(c.to)).length} 连接`;
+
+  animFrame = requestAnimationFrame(draw);
+}
+
+// Interaction — Drag support
+let dragging = null, dragOffsetX = 0, dragOffsetY = 0, dragMoved = false;
+
+canvas.addEventListener('mousedown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const visibleNodes = getVisibleNodes();
+  for (const n of visibleNodes) {
+    if (Math.hypot(n.x - mx, n.y - my) < n.size + 5) {
+      dragging = n;
+      dragOffsetX = mx - n.x;
+      dragOffsetY = my - n.y;
+      dragMoved = false;
+      break;
+    }
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+
+  if (dragging) {
+    dragging.x = mx - dragOffsetX;
+    dragging.y = my - dragOffsetY;
+    dragMoved = true;
+    canvas.style.cursor = 'grabbing';
+    tooltip.style.display = 'none';
+    return;
+  }
+
+  hovered = null;
+  const visibleNodes = getVisibleNodes();
+  for (const n of visibleNodes) {
+    if (Math.hypot(n.x - mx, n.y - my) < n.size + 5) {
+      hovered = n;
+      break;
+    }
+  }
+  canvas.style.cursor = hovered ? 'grab' : 'default';
+
+  if (hovered) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX - rect.left + 16) + 'px';
+    tooltip.style.top = (e.clientY - rect.top - 10) + 'px';
+    tooltip.querySelector('h3').textContent = hovered.name;
+    const conns = CONNECTIONS.filter(c => c.from === hovered.id || c.to === hovered.id);
+    const deps = conns.map(c => c.from === hovered.id ? `→ ${getNode(c.to)?.name} (${c.label})` : `← ${getNode(c.from)?.name} (${c.label})`);
+    tooltip.querySelector('.tt-detail').innerHTML =
+      `<div style="margin-bottom:6px">${hovered.desc}</div>` +
+      `<div style="color:#64748b;font-size:11px">文件: ${hovered.files.join(', ')}</div>` +
+      (deps.length ? `<div style="margin-top:8px;font-size:11px">依赖关系:</div>` + deps.map(d => `<div style="font-size:11px;color:#38bdf8">  ${d}</div>`).join('') : '');
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+canvas.addEventListener('mouseup', e => {
+  if (dragging && !dragMoved) {
+    // It was a click, not a drag
+    selected = selected && selected.id === dragging.id ? null : dragging;
+    updateSidebar();
+  }
+  dragging = null;
+  canvas.style.cursor = hovered ? 'grab' : 'default';
+});
+
+canvas.addEventListener('mouseleave', () => {
+  dragging = null;
+  hovered = null;
+  tooltip.style.display = 'none';
+});
+
+// Touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  const mx = touch.clientX - rect.left, my = touch.clientY - rect.top;
+  const visibleNodes = getVisibleNodes();
+  for (const n of visibleNodes) {
+    if (Math.hypot(n.x - mx, n.y - my) < n.size + 10) {
+      dragging = n;
+      dragOffsetX = mx - n.x;
+      dragOffsetY = my - n.y;
+      dragMoved = false;
+      break;
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!dragging) return;
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  dragging.x = touch.clientX - rect.left - dragOffsetX;
+  dragging.y = touch.clientY - rect.top - dragOffsetY;
+  dragMoved = true;
+}, { passive: false });
+
+canvas.addEventListener('touchend', e => {
+  if (dragging && !dragMoved) {
+    selected = selected && selected.id === dragging.id ? null : dragging;
+    updateSidebar();
+  }
+  dragging = null;
+});
+
+// Sidebar
+function buildSidebar() {
+  const list = document.getElementById('module-list');
+  list.innerHTML = '';
+  const visibleNodes = getVisibleNodes();
+  visibleNodes.forEach(m => {
+    const card = document.createElement('div');
+    card.className = 'module-card' + (selected && selected.id === m.id ? ' active' : '');
+    card.innerHTML = `
+      <div class="mc-name"><span style="color:${m.color}">●</span> ${m.name}</div>
+      <div class="mc-meta">${m.layer} · ${m.category === 'core' ? '核心' : m.category === 'tools' ? '工具' : '服务'}</div>
+      <div class="mc-files">${m.files.join('<br>')}</div>
+    `;
+    card.onclick = () => {
+      selected = selected && selected.id === m.id ? null : m;
+      updateSidebar();
+    };
+    list.appendChild(card);
+  });
+}
+
+function updateSidebar() {
+  buildSidebar();
+}
+
+// Legend
+function buildLegend() {
+  const legend = document.getElementById('legend');
+  legend.innerHTML = '<div style="font-weight:600;margin-bottom:6px">图例</div>' +
+    [{l:'实线',s:'solid',d:'直接依赖'},{l:'虚线',s:'dashed',d:'间接/可选依赖'}].map(x =>
+      `<div class="leg-item"><svg width="30" height="12"><line x1="0" y1="6" x2="30" y2="6" stroke="#94a3b8" stroke-width="1.5" ${x.s==='dashed'?'stroke-dasharray="6,4"':''}/></svg> ${x.l}: ${x.d}</div>`
+    ).join('') +
+    '<div style="margin-top:8px;font-weight:600">分类</div>' +
+    [{c:'#3b82f6',l:'核心'},{c:'#22c55e',l:'工具'},{c:'#f97316',l:'服务'}].map(x =>
+      `<div class="leg-item"><div class="leg-dot" style="background:${x.c}"></div>${x.l}</div>`
+    ).join('');
+}
+
+// Filter buttons
+document.querySelectorAll('#controls button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#controls button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    filter = btn.id.replace('btn-', '');
+    buildSidebar();
+  });
+});
+
+// Search
+document.getElementById('search').addEventListener('input', e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll('.module-card').forEach(card => {
+    const text = card.textContent.toLowerCase();
+    card.style.display = text.includes(q) ? '' : 'none';
+  });
+});
+
+// Init
+window.addEventListener('resize', resize);
+resize();
+buildSidebar();
+buildLegend();
+draw();
+</script>
+</body>
+</html>

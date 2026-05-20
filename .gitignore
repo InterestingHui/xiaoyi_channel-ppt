@@ -14,3 +14,10 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs
+combined.log
+error.log
+
+# Graphify cache
+graphify-out/cache/
