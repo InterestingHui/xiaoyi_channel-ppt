@@ -22,3 +22,6 @@ error.log
 # Graphify cache
 graphify-out/cache/
 graphify-out/.graphify_*
+.gstack/
+XY频道演示-Electron版.zip
+xy-channel-ppt-windows.tar.gz

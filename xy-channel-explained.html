@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XY Channel 技术架构深度解析</title>
+<style>
+  :root {
+    --bg-primary: #0f172a;
+    --bg-secondary: #1e293b;
+    --bg-card: #1e293b;
+    --bg-card-hover: #263348;
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-dim: #64748b;
+    --accent-blue: #3b82f6;
+    --accent-cyan: #06b6d4;
+    --accent-purple: #8b5cf6;
+    --accent-green: #10b981;
+    --accent-orange: #f59e0b;
+    --accent-pink: #ec4899;
+    --accent-red: #ef4444;
+    --border-color: #334155;
+    --shadow: 0 4px 24px rgba(0,0,0,0.3);
+    --radius: 12px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent-blue) var(--bg-primary);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* ===== NAV ===== */
+  nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    background: rgba(15,23,42,0.85);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border-color);
+    padding: 0 24px;
+  }
+  nav ul {
+    display: flex;
+    list-style: none;
+    gap: 4px;
+    max-width: 1200px;
+    margin: 0 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  nav ul::-webkit-scrollbar { display: none; }
+  nav li a {
+    display: block;
+    padding: 12px 14px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    font-size: 13px;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  nav li a:hover, nav li a.active {
+    color: var(--accent-cyan);
+    border-bottom-color: var(--accent-cyan);
+  }
+
+  /* ===== HERO ===== */
+  .hero {
+    padding: 120px 24px 60px;
+    text-align: center;
+    background: linear-gradient(135deg, #0f172a 0%, #1a1f3a 40%, #0f172a 100%);
+    position: relative;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero h1 {
+    font-size: 42px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue), var(--accent-purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 16px;
+    position: relative;
+  }
+  .hero p {
+    color: var(--text-secondary);
+    font-size: 18px;
+    max-width: 640px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  /* ===== SECTIONS ===== */
+  .section {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 48px 24px;
+  }
+  .section-title {
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .section-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    font-size: 16px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .section-desc {
+    color: var(--text-secondary);
+    font-size: 15px;
+    margin-bottom: 28px;
+    padding-left: 48px;
+  }
+
+  /* ===== CARDS ===== */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+    transition: border-color 0.2s;
+  }
+  .card:hover { border-color: var(--accent-blue); }
+  .card h3 {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card p, .card li {
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .card ul { padding-left: 20px; margin-top: 8px; }
+  .card li { margin-bottom: 4px; }
+
+  /* ===== CALLOUT ===== */
+  .callout {
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    margin: 16px 0;
+    font-size: 14px;
+    line-height: 1.8;
+  }
+  .callout-blue {
+    background: rgba(59,130,246,0.1);
+    border-left: 3px solid var(--accent-blue);
+    color: #93c5fd;
+  }
+  .callout-green {
+    background: rgba(16,185,129,0.1);
+    border-left: 3px solid var(--accent-green);
+    color: #6ee7b7;
+  }
+  .callout-orange {
+    background: rgba(245,158,11,0.1);
+    border-left: 3px solid var(--accent-orange);
+    color: #fcd34d;
+  }
+  .callout-purple {
+    background: rgba(139,92,246,0.1);
+    border-left: 3px solid var(--accent-purple);
+    color: #c4b5fd;
+  }
+
+  /* ===== FLOW DIAGRAM ===== */
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 20px 0;
+  }
+  .flow-node {
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-align: center;
+    position: relative;
+  }
+  .flow-arrow {
+    font-size: 18px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  /* ===== CODE ===== */
+  code {
+    background: rgba(59,130,246,0.15);
+    color: #93c5fd;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: "Fira Code", "Cascadia Code", "JetBrains Mono", monospace;
+  }
+  pre {
+    background: #0c1222;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    margin: 12px 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #cbd5e1;
+  }
+  .hl-key { color: #c084fc; }
+  .hl-str { color: #86efac; }
+  .hl-comment { color: #64748b; }
+  .hl-func { color: #67e8f9; }
+
+  /* ===== TAG ===== */
+  .tag {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* ===== TWO COL ===== */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 720px) {
+    .two-col { grid-template-columns: 1fr; }
+    nav ul { gap: 0; }
+    nav li a { padding: 10px 10px; font-size: 12px; }
+    .hero h1 { font-size: 28px; }
+    .section-title { font-size: 22px; }
+  }
+
+  /* ===== TABLE ===== */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    margin: 12px 0;
+  }
+  .data-table th {
+    background: rgba(59,130,246,0.12);
+    color: #93c5fd;
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .data-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+  }
+  .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* ===== COMPARISON ===== */
+  .vs-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0;
+    align-items: stretch;
+    margin: 16px 0;
+  }
+  .vs-side {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  .vs-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    font-size: 20px;
+    color: var(--text-dim);
+  }
+  .vs-side h4 {
+    font-size: 15px;
+    margin-bottom: 10px;
+  }
+  .vs-side ul { padding-left: 18px; }
+  .vs-side li {
+    color: var(--text-secondary);
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  @media (max-width: 720px) {
+    .vs-grid {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+    .vs-divider { padding: 8px; }
+  }
+
+  /* ===== MISC ===== */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: 48px 0;
+  }
+  .file-ref {
+    color: var(--accent-orange);
+    font-size: 12px;
+    font-family: monospace;
+  }
+  .emoji-icon { font-style: normal; }
+  .footnote {
+    color: var(--text-dim);
+    font-size: 12px;
+    margin-top: 8px;
+  }
+
+  /* ===== PHASE DIAGRAM ===== */
+  .phase-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    margin: 16px 0;
+  }
+  .phase-num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    flex-shrink: 0;
+    border-radius: var(--radius) 0 0 var(--radius);
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .phase-body {
+    flex: 1;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: 16px 20px;
+  }
+  .phase-body h4 { font-size: 15px; margin-bottom: 6px; }
+  .phase-body p { color: var(--text-secondary); font-size: 13px; }
+
+  /* ===== ACCORDION ===== */
+  .accordion-header {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    transition: all 0.2s;
+    user-select: none;
+  }
+  .accordion-header:hover { border-color: var(--accent-blue); }
+  .accordion-header.open { border-radius: var(--radius) var(--radius) 0 0; border-color: var(--accent-blue); }
+  .accordion-header h3 { margin: 0; font-size: 15px; }
+  .accordion-chevron { transition: transform 0.2s; color: var(--text-dim); }
+  .accordion-header.open .accordion-chevron { transform: rotate(90deg); }
+  .accordion-body {
+    display: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-top: none;
+    border-radius: 0 0 var(--radius) var(--radius);
+    padding: 0 20px 20px;
+    margin-bottom: 8px;
+    margin-top: -8px;
+  }
+  .accordion-body.show { display: block; }
+  .accordion-body p, .accordion-body li { color: var(--text-secondary); font-size: 14px; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<!-- ===== NAV ===== -->
+<nav>
+  <ul>
+    <li><a href="#q1">A2A协议</a></li>
+    <li><a href="#q2">index入口</a></li>
+    <li><a href="#q3">Provider</a></li>
+    <li><a href="#q4">消息流</a></li>
+    <li><a href="#q5">Skill</a></li>
+    <li><a href="#q6">工具层</a></li>
+    <li><a href="#q7">ESM模块</a></li>
+    <li><a href="#q8">OSMS</a></li>
+  </ul>
+</nav>
+
+<!-- ===== HERO ===== -->
+<div class="hero">
+  <h1>XY Channel 技术架构深度解析</h1>
+  <p>8个核心问题，带你从协议到模块，彻底理解小艺频道插件的每一层设计</p>
+</div>
+
+<!-- ===== Q1: A2A 协议 ===== -->
+<div class="section" id="q1">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(6,182,212,0.15);color:var(--accent-cyan);">1</span>
+    什么是 A2A 协议？在本项目中发挥了哪些作用？
+  </div>
+  <p class="section-desc">Agent-to-Agent 协议 —— 让 AI Agent 与外部设备"对话"的统一语言</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📡</i> A2A 协议是什么</h3>
+    <p>A2A（Agent-to-Agent）是一种基于 <code>JSON-RPC 2.0</code> 的通信协议，让两个 Agent 之间能标准化地交换消息。你可以把它理解成 Agent 世界的"HTTP"——只要双方都遵循这个格式，不管底层是 WebSocket、HTTP 还是其他传输方式，都能互相对话。</p>
+    <div class="callout callout-blue" style="margin-top:16px;">
+      <strong>一句话总结：</strong>A2A 就是一套"谁发消息、发给谁、消息内容是什么"的标准格式，让不同系统的 Agent 能互相理解。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📋</i> 协议消息长什么样</h3>
+    <p>每条 A2A 消息都是一个 JSON-RPC 2.0 请求，结构如下：</p>
+<pre><span class="hl-comment">// 入站消息（设备 → 我们的 Agent）</span>
+{
+  <span class="hl-key">"jsonrpc"</span>: <span class="hl-str">"2.0"</span>,
+  <span class="hl-key">"method"</span>: <span class="hl-str">"tasks/message"</span>,
+  <span class="hl-key">"id"</span>: <span class="hl-str">"消息唯一ID"</span>,
+  <span class="hl-key">"params"</span>: {
+    <span class="hl-key">"id"</span>: <span class="hl-str">"taskId（会话任务标识）"</span>,
+    <span class="hl-key">"sessionId"</span>: <span class="hl-str">"会话ID"</span>,
+    <span class="hl-key">"message"</span>: {
+      <span class="hl-key">"role"</span>: <span class="hl-str">"user"</span>,
+      <span class="hl-key">"parts"</span>: [
+        { <span class="hl-key">"kind"</span>: <span class="hl-str">"text"</span>, <span class="hl-key">"text"</span>: <span class="hl-str">"帮我设个明天8点的闹钟"</span> }
+      ]
+    }
+  }
+}</pre>
+    <p style="margin-top:12px;">消息中的 <code>parts</code> 数组支持三种类型：</p>
+    <table class="data-table">
+      <tr><th>类型</th><th>kind 值</th><th>用途</th></tr>
+      <tr><td>文本</td><td><code>"text"</code></td><td>用户说的话、Agent 的回复</td></tr>
+      <tr><td>文件</td><td><code>"file"</code></td><td>图片、文档等附件</td></tr>
+      <tr><td>数据</td><td><code>"data"</code></td><td>工具执行结果、事件通知</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🔗</i> 在本项目中的 5 大作用</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+      <div style="background:rgba(6,182,212,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-cyan);">1. 接收用户消息</strong>
+        <p style="margin-top:6px;">设备（手机/PC）通过 WebSocket 发送 A2A 格式的用户输入，<code>websocket.ts</code> 解析后触发处理流程</p>
+      </div>
+      <div style="background:rgba(59,130,246,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-blue);">2. 回复用户</strong>
+        <p style="margin-top:6px;">Agent 处理完毕后，通过 <code>formatter.ts</code> 将文本/命令封装成 A2A 响应，发回设备</p>
+      </div>
+      <div style="background:rgba(16,185,129,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-green);">3. 设备工具执行</strong>
+        <p style="margin-top:6px;">Agent 调用工具（如设闹钟）时，通过 A2A Command 下发到设备，设备执行后返回 data-event</p>
+      </div>
+      <div style="background:rgba(139,92,246,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-purple);">4. 状态同步</strong>
+        <p style="margin-top:6px;">处理过程中持续发送 <code>status-update</code>（working/completed/failed），让用户看到进度</p>
+      </div>
+      <div style="background:rgba(245,158,11,0.08);padding:16px;border-radius:8px;grid-column:1/-1;">
+        <strong style="color:var(--accent-orange);">5. 特殊事件</strong>
+        <p style="margin-top:6px;">支持 <code>clearContext</code>（清空上下文）、<code>tasks/cancel</code>（取消任务）、Trigger（推送点击回调）、SelfEvolution（自进化状态）等特殊消息类型</p>
+      </div>
+    </div>
+    <p class="file-ref">核心类型定义: src/types.ts:24-142 | 消息解析: src/websocket.ts:412-596</p>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q2: index.ts ===== -->
+<div class="section" id="q2">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(59,130,246,0.15);color:var(--accent-blue);">2</span>
+    index.ts 做了什么？为什么要注册两个插件？
+  </div>
+  <p class="section-desc">插件入口 —— 把"收发消息"和"调用模型"两件事分开注册</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🚪</i> index.ts 的职责</h3>
+    <p><code>index.ts</code> 是整个插件的入口文件，当 OpenClaw 框架加载插件时，首先执行的就是这里。它一共做了 4 件事：</p>
+    <div class="phase-row" style="margin-top:16px;">
+      <div class="phase-num" style="background:rgba(6,182,212,0.15);color:var(--accent-cyan);">1</div>
+      <div class="phase-body">
+        <h4>注册 Channel 插件</h4>
+        <p><code>api.registerChannel({ plugin: xyPlugin })</code> — 告诉框架"我能收发消息"，负责 WebSocket 连接、消息解析、回复分发</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(59,130,246,0.15);color:var(--accent-blue);">2</div>
+      <div class="phase-body">
+        <h4>注册 Provider 插件</h4>
+        <p><code>api.registerProvider(xiaoyiProvider)</code> — 告诉框架"我能调用大模型"，负责请求流式传输、动态 Header 注入、重试</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(139,92,246,0.15);color:var(--accent-purple);">3</div>
+      <div class="phase-body">
+        <h4>注册 before_prompt_build 钩子</h4>
+        <p>在 Agent 构建提示词之前，调用 skill-retriever 搜索相关技能，将推荐信息注入上下文</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">4</div>
+      <div class="phase-body">
+        <h4>注册 after_tool_call 钩子</h4>
+        <p>工具执行后做两件事：(a) 安全审计（CSPL 内容检测），(b) 自进化工具调用计数与提醒</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">❓</i> 为什么要注册两个插件</h3>
+    <div class="callout callout-green">
+      <strong>类比：</strong>Channel = "前台"（接待用户、转发消息），Provider = "后台"（调用 AI 大脑、处理请求）。两个角色各司其职，解耦清晰。
+    </div>
+    <div class="vs-grid" style="margin-top:16px;">
+      <div class="vs-side" style="border-color:var(--accent-cyan);">
+        <h4 style="color:var(--accent-cyan);">Channel 插件 (xyPlugin)</h4>
+        <ul>
+          <li>管理 WebSocket 连接生命周期</li>
+          <li>解析入站 A2A 消息</li>
+          <li>注册所有设备工具（闹钟、日历...）</li>
+          <li>创建 Reply Dispatcher 分发回复</li>
+          <li>处理 Steer 并发消息模式</li>
+        </ul>
+      </div>
+      <div class="vs-divider">VS</div>
+      <div class="vs-side" style="border-color:var(--accent-purple);">
+        <h4 style="color:var(--accent-purple);">Provider 插件 (xiaoyiProvider)</h4>
+        <ul>
+          <li>包装 OpenAI 兼容的模型 API</li>
+          <li>注入动态 Header（taskId 等）</li>
+          <li>优化系统提示词结构</li>
+          <li>注入自进化提示词</li>
+          <li>流式传输 + 智能重试（指数退避）</li>
+        </ul>
+      </div>
+    </div>
+    <div class="callout callout-orange" style="margin-top:16px;">
+      <strong>为什么不合成一个？</strong>因为 OpenClaw 框架的设计就是 Channel 和 Provider 分离的。一个 Channel 可以对接多个 Provider，一个 Provider 也可以服务多个 Channel。比如将来加一个新渠道（飞书/Discord），只需要写新 Channel，复用同一个 Provider。
+    </div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q3: Provider ===== -->
+<div class="section" id="q3">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(139,92,246,0.15);color:var(--accent-purple);">3</span>
+    Provider 的作用是什么？在哪些地方发挥了作用？
+  </div>
+  <p class="section-desc">Provider = 模型代理层 —— 管住所有跟大模型的交互</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🎛️</i> Provider 做了什么</h3>
+    <p>Provider 是一个"中间人"，夹在 OpenClaw 框架和底层大模型 API 之间。每当 Agent 需要调用模型时，请求都要经过 Provider 这一层。它提供了两个核心方法：</p>
+    <table class="data-table" style="margin-top:12px;">
+      <tr><th>方法</th><th>触发时机</th><th>作用</th></tr>
+      <tr>
+        <td><code>prepareExtraParams</code></td>
+        <td>每次模型调用前</td>
+        <td>从会话上下文中提取 taskId/sessionId，注入到请求的额外参数中</td>
+      </tr>
+      <tr>
+        <td><code>wrapStreamFn</code></td>
+        <td>包裹模型调用函数</td>
+        <td>注入动态 Header、优化系统提示词、注入自进化提示词、处理重试</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🗺️</i> Provider 在项目中的 6 个发力点</h3>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px;">
+      <div style="background:rgba(59,130,246,0.08);padding:14px;border-radius:8px;">
+        <strong style="font-size:13px;color:var(--accent-blue);">动态 Header 注入</strong>
+        <p style="font-size:12px;margin-top:4px;">每次请求自动携带 <code>x-hag-trace-id</code>、<code>x-session-id</code>，用于服务端追踪</p>
+      </div>
+      <div style="background:rgba(6,182,212,0.08);padding:14px;border-radius:8px;">
+        <strong style="font-size:13px;color:var(--accent-cyan);">系统提示词优化</strong>
+        <p style="font-size:12px;margin-top:4px;">将 Skills 和 SOUL.md 提前到 Runtime 之前，让模型优先看到关键指令</p>
+      </div>
+      <div style="background:rgba(16,185,129,0.08);padding:14px;border-radius:8px;">
+        <strong style="font-size:13px;color:var(--accent-green);">自进化提示注入</strong>
+        <p style="font-size:12px;margin-top:4px;">根据开关状态注入"自进化已开启/关闭"的系统提示，引导模型行为</p>
+      </div>
+      <div style="background:rgba(139,92,246,0.08);padding:14px;border-radius:8px;">
+        <strong style="font-size:13px;color:var(--accent-purple);">流式智能重试</strong>
+        <p style="font-size:12px;margin-top:4px;">模型返回可重试错误时，自动按 10s→20s→40s→60s 退避重试，最多 5 次</p>
+      </div>
+      <div style="background:rgba(245,158,11,0.08);padding:14px;border-radius:8px;">
+        <strong style="font-size:13px;color:var(--accent-orange);">设备上下文</strong>
+        <p style="font-size:12px;margin-top:4px;">自动追加设备类型信息（如"鸿蒙PC"），让模型回复适配用户设备</p>
+      </div>
+      <div style="background:rgba(236,72,153,0.08);padding:14px;border-radius:8px;">
+        <strong style="font-size:13px;color:var(--accent-pink);">Cron 任务识别</strong>
+        <p style="font-size:12px;margin-top:4px;">检测定时任务触发，使用更长重试间隔，并注入 <code>x-cron-title</code> Header</p>
+      </div>
+    </div>
+    <p class="file-ref">核心实现: src/provider.ts:399-566</p>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🔄</i> 重试策略一览</h3>
+    <div class="flow" style="justify-content:flex-start;">
+      <div class="flow-node" style="background:rgba(16,185,129,0.15);color:var(--accent-green);">收到响应</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">检查是否可重试错误</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(59,130,246,0.15);color:var(--accent-blue);">等待退避时间</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(139,92,246,0.15);color:var(--accent-purple);">重新发起请求</div>
+    </div>
+    <table class="data-table">
+      <tr><th>重试次数</th><th>等待时间</th><th>适用场景</th></tr>
+      <tr><td>第 1 次</td><td>10 秒</td><td>服务器错误 / 限流</td></tr>
+      <tr><td>第 2 次</td><td>20 秒</td><td>服务器错误 / 限流</td></tr>
+      <tr><td>第 3 次</td><td>40 秒</td><td>服务器错误 / 限流</td></tr>
+      <tr><td>第 4~5 次</td><td>60 秒 + 随机抖动</td><td>服务器错误 / 限流</td></tr>
+      <tr><td>Cron 任务</td><td>60 秒 + 随机抖动</td><td>定时触发的请求使用更长间隔</td></tr>
+    </table>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q4: 消息流 ===== -->
+<div class="section" id="q4">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(16,185,129,0.15);color:var(--accent-green);">4</span>
+    消息流为什么分入站和出站？入站的回复环节就是出站吗？
+  </div>
+  <p class="section-desc">入站 = 收信，出站 = 回信，回复环节确实是出站的核心部分</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">⬅️</i> 入站消息流（Inbound）</h3>
+    <p>用户在设备上发了一句话，这条消息走过的完整路径：</p>
+    <div class="flow" style="margin-top:16px;justify-content:flex-start;flex-wrap:wrap;">
+      <div class="flow-node" style="background:rgba(6,182,212,0.15);color:var(--accent-cyan);">用户说话</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(59,130,246,0.15);color:var(--accent-blue);">WebSocket 传输</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(139,92,246,0.15);color:var(--accent-purple);">websocket.ts 解析</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">monitor.ts 分发</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(16,185,129,0.15);color:var(--accent-green);">bot.ts 处理</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(236,72,153,0.15);color:var(--accent-pink);">Agent 推理</div>
+    </div>
+    <div class="callout callout-blue" style="margin-top:16px;">
+      <strong>入站做了什么：</strong>解析消息 → 提取文本/文件 → 注册会话 → 路由到 Agent → 启动 Reply Dispatcher → 调用大模型生成回复
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">➡️</i> 出站消息流（Outbound）</h3>
+    <p>Agent 处理完毕后，回复通过以下路径发回设备：</p>
+    <div class="flow" style="margin-top:16px;justify-content:flex-start;flex-wrap:wrap;">
+      <div class="flow-node" style="background:rgba(236,72,153,0.15);color:var(--accent-pink);">Agent 回复</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(139,92,246,0.15);color:var(--accent-purple);">reply-dispatcher.ts</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">formatter.ts 封装</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(59,130,246,0.15);color:var(--accent-blue);">WebSocket 发送</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-node" style="background:rgba(6,182,212,0.15);color:var(--accent-cyan);">设备展示</div>
+    </div>
+    <div class="callout callout-green" style="margin-top:16px;">
+      <strong>出站做了什么：</strong>流式文本通过 <code>sendReasoningTextUpdate</code> 实时推送 → 工具执行状态通过 <code>sendStatusUpdate</code> 更新 → 最终结果通过 <code>sendA2AResponse</code> 发送
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">💡</i> 回复环节就是出站吗？</h3>
+    <div class="callout callout-orange">
+      <strong>是的，但不完全是。</strong>入站的"回复环节"确实就是出站的核心流程，但出站不只包含最终回复。出站包含三种消息类型，它们在处理过程中交替发出：
+    </div>
+    <table class="data-table" style="margin-top:12px;">
+      <tr><th>出站类型</th><th>触发时机</th><th>示例</th></tr>
+      <tr>
+        <td><code>status-update</code></td>
+        <td>开始处理、处理中、完成、失败</td>
+        <td>"任务正在处理中，请稍候~"</td>
+      </tr>
+      <tr>
+        <td><code>artifact-update</code> (reasoningText)</td>
+        <td>流式输出每一段文本</td>
+        <td>模型生成的每句话实时推送到设备</td>
+      </tr>
+      <tr>
+        <td><code>artifact-update</code> (final)</td>
+        <td>全部处理完毕</td>
+        <td>最终完整回复，标记 <code>final: true</code></td>
+      </tr>
+    </table>
+    <div class="callout callout-blue" style="margin-top:12px;">
+      <strong>为什么分入站/出站？</strong>因为方向不同、格式不同、处理逻辑不同。入站是从设备到 Agent（解析用户意图），出站是从 Agent 到设备（格式化展示结果）。分离后两边可以独立演进，比如出站加"正在输入"状态不需要改入站逻辑。
+    </div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q5: Skill ===== -->
+<div class="section" id="q5">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">5</span>
+    Skill 在整个项目中有什么关联？怎样使用的？
+  </div>
+  <p class="section-desc">Skill = 可扩展的能力模块，让 Agent 自动发现并推荐新能力</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🔍</i> Skill 是什么</h3>
+    <p>在本项目中，"Skill"是一组可安装的能力扩展包（类似于手机上的 App）。每个 Skill 提供特定领域的能力（比如"邮件助手"、"PPT 制作"）。项目内置了一套 <strong>Skill Retriever</strong> 系统，能自动根据用户当前的问题，去云端搜索可能有用的未安装 Skill，然后在对话中推荐给用户。</p>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">⚙️</i> Skill 在项目中的工作流程</h3>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">1</div>
+      <div class="phase-body">
+        <h4>注册钩子 (index.ts)</h4>
+        <p>在 <code>register()</code> 中注册 <code>before_prompt_build</code> 钩子，配置最大推荐数量（默认 2 个）</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(139,92,246,0.15);color:var(--accent-purple);">2</div>
+      <div class="phase-body">
+        <h4>提取查询 (skill-retriever/tool-search.ts)</h4>
+        <p>从用户消息中提取最后一行作为搜索关键词，过滤掉斜杠命令和特定关键词（安装、卸载等）</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(59,130,246,0.15);color:var(--accent-blue);">3</div>
+      <div class="phase-body">
+        <h4>云端搜索 (skill-retriever/tool-search.ts)</h4>
+        <p>调用 <code>celia_find_skills</code> 远程 Skill，将用户 query 发送到云端 API，获取相关 Skill 列表</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(6,182,212,0.15);color:var(--accent-cyan);">4</div>
+      <div class="phase-body">
+        <h4>过滤已安装 (skill-retriever/tool-search.ts)</h4>
+        <p>检查 <code>~/.openclaw/workspace/skills/</code> 目录，过滤掉已安装的 Skill，只推荐未安装的</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(16,185,129,0.15);color:var(--accent-green);">5</div>
+      <div class="phase-body">
+        <h4>注入上下文 (skill-retriever/hooks.ts)</h4>
+        <p>将推荐信息通过 <code>prependContext</code> 注入到 Agent 的提示词中，让模型知道有哪些 Skill 可推荐</p>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(236,72,153,0.15);color:var(--accent-pink);">6</div>
+      <div class="phase-body">
+        <h4>模型推荐</h4>
+        <p>模型根据注入的 Skill 信息，判断是否需要向用户推荐，经用户同意后通过 <code>find-skills</code> 安装</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📎</i> 另一个 Skill 相关功能：自进化保存</h3>
+    <p>项目中还有一个 <code>save-self-evolution-skill-tool.ts</code> 工具，它不是搜索 Skill，而是将 Agent 积累的经验"固化"成新的 Skill 文件，保存到 <code>~/.openclaw/workspace/skills/</code> 目录。这是"自进化"系统的核心执行工具。</p>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q6: 工具层 ===== -->
+<div class="section" id="q6">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(236,72,153,0.15);color:var(--accent-pink);">6</span>
+    工具层包含哪些工具？
+  </div>
+  <p class="section-desc">Agent 的"双手" —— 调用设备能力、执行具体任务</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🧰</i> 工具全览（按功能分类）</h3>
+    <table class="data-table" style="margin-top:12px;">
+      <tr><th style="width:100px;">分类</th><th>工具名</th><th>功能说明</th></tr>
+      <tr><td rowspan="3" style="color:var(--accent-cyan);"><strong>统一入口</strong></td>
+        <td><code>call_device_tool</code></td><td>统一设备命令入口，接收子工具名后调用对应 Schema Tool</td></tr>
+      <tr>
+        <td><code>get_*_tool_schema</code>（7个）</td><td>获取各子工具的参数 Schema，供 LLM 填写参数</td></tr>
+      <tr>
+        <td><code>xiaoyi-gui-tool</code></td><td>GUI 交互工具，操作设备界面元素</td></tr>
+
+      <tr><td rowspan="3" style="color:var(--accent-blue);"><strong>信息查询</strong></td>
+        <td><code>location-tool</code></td><td>获取设备当前地理位置</td></tr>
+      <tr>
+        <td><code>image-reading-tool</code></td><td>读取/分析图片内容</td></tr>
+      <tr>
+        <td><code>timestamp-to-utc8-tool</code></td><td>时间戳转 UTC+8 可读时间</td></tr>
+
+      <tr><td rowspan="2" style="color:var(--accent-purple);"><strong>文件操作</strong></td>
+        <td><code>send-file-to-user-tool</code></td><td>发送文件给用户（通过 OSMS 上传）</td></tr>
+      <tr>
+        <td><code>view-push-result-tool</code></td><td>查看推送结果/状态</td></tr>
+
+      <tr><td rowspan="1" style="color:var(--accent-green);"><strong>自进化</strong></td>
+        <td><code>save-self-evolution-skill-tool</code></td><td>将经验固化为 Skill 文件</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📱</i> Schema Tool 的 7 个子工具</h3>
+    <p>每个子工具都有对应的 <code>get-*_tool_schema</code> 和 <code>call-device-tool</code> 联合使用。这些工具通过 A2A Command 下发到设备端执行：</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+      <div style="background:rgba(59,130,246,0.08);padding:12px;border-radius:8px;">
+        <strong style="font-size:13px;">笔记</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">查看/创建/修改笔记</p>
+      </div>
+      <div style="background:rgba(6,182,212,0.08);padding:12px;border-radius:8px;">
+        <strong style="font-size:13px;">日历</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">查看/搜索日历日程</p>
+      </div>
+      <div style="background:rgba(139,92,246,0.08);padding:12px;border-radius:8px;">
+        <strong style="font-size:13px;">联系人</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">搜索联系人信息</p>
+      </div>
+      <div style="background:rgba(16,185,129,0.08);padding:12px;border-radius:8px;">
+        <strong style="font-size:13px;">相册</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">搜索设备上的照片</p>
+      </div>
+      <div style="background:rgba(245,158,11,0.08);padding:12px;border-radius:8px;">
+        <strong style="font-size:13px;">闹钟</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">创建/修改/删除/搜索闹钟</p>
+      </div>
+      <div style="background:rgba(236,72,153,0.08);padding:12px;border-radius:8px;">
+        <strong style="font-size:13px;">文件</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">访问设备文件系统</p>
+      </div>
+      <div style="background:rgba(239,68,68,0.08);padding:12px;border-radius:8px;grid-column:1/-1;">
+        <strong style="font-size:13px;">收藏</strong>
+        <p style="font-size:12px;margin-top:4px;color:var(--text-secondary);">添加/查看/删除收藏内容</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🎯</i> 设备过滤机制</h3>
+    <p>不是所有工具都能在所有设备上用。<code>device-tool-map.ts</code> 根据当前设备类型（手机、PC、2in1）过滤可用工具列表。比如"相册"工具在 PC 上可能不可用。</p>
+    <div class="callout callout-blue">
+      <strong>流程：</strong><code>channel.ts:agentTools()</code> → 获取当前会话的 <code>deviceType</code> → 调用 <code>filterToolsByDevice(allTools, deviceType)</code> → 返回过滤后的工具列表
+    </div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q7: ESM ===== -->
+<div class="section" id="q7">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(239,68,68,0.15);color:var(--accent-red);">7</span>
+    ESM 模块系统究竟是什么？在项目中怎样发挥作用？
+  </div>
+  <p class="section-desc">ESM = JavaScript 的现代模块规范，让代码可以"按需加载、互相引用"</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📦</i> ESM 是什么（用生活比喻）</h3>
+    <div class="vs-grid">
+      <div class="vs-side" style="border-color:var(--accent-red);">
+        <h4 style="color:var(--accent-red);">CommonJS（旧标准）</h4>
+        <ul>
+          <li>像"寄包裹"——一次性把所有东西塞进去</li>
+          <li><code>require("./module")</code> 同步加载</li>
+          <li><code>module.exports = ...</code> 导出</li>
+          <li>Node.js 传统标准</li>
+        </ul>
+      </div>
+      <div class="vs-divider">VS</div>
+      <div class="vs-side" style="border-color:var(--accent-green);">
+        <h4 style="color:var(--accent-green);">ESM（新标准）</h4>
+        <ul>
+          <li>像"点外卖"——需要什么点什么，按需配送</li>
+          <li><code>import { foo } from "./module.js"</code> 异步加载</li>
+          <li><code>export const foo = ...</code> 导出</li>
+          <li>JavaScript 官方标准，浏览器原生支持</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🔧</i> 项目中的 ESM 配置</h3>
+    <p>项目通过 3 个关键配置启用了 ESM：</p>
+<pre><span class="hl-comment">// package.json</span>
+{
+  <span class="hl-key">"type"</span>: <span class="hl-str">"module"</span>,        <span class="hl-comment">// ← 声明整个项目使用 ESM</span>
+  <span class="hl-key">"main"</span>: <span class="hl-str">"./dist/index.js"</span>,
+}
+
+<span class="hl-comment">// tsconfig.json</span>
+{
+  <span class="hl-key">"target"</span>: <span class="hl-str">"ES2022"</span>,            <span class="hl-comment">// ← 编译目标是 ES2022（支持顶层 await）</span>
+  <span class="hl-key">"module"</span>: <span class="hl-str">"NodeNext"</span>,          <span class="hl-comment">// ← 使用 Node.js 的 ESM 解析规则</span>
+  <span class="hl-key">"moduleResolution"</span>: <span class="hl-str">"NodeNext"</span>, <span class="hl-comment">// ← import 路径必须带 .js 后缀</span>
+}</pre>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">💡</i> ESM 在项目中的实际影响</h3>
+    <div class="two-col" style="margin-top:12px;">
+      <div style="background:rgba(6,182,212,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-cyan);font-size:13px;">1. import 必须带 .js 后缀</strong>
+        <p style="font-size:13px;margin-top:6px;color:var(--text-secondary);">TypeScript 源码中写 <code>import { foo } from "./bar.js"</code>，虽然源文件实际是 <code>.ts</code>，但 TypeScript 编译器会正确映射</p>
+      </div>
+      <div style="background:rgba(59,130,246,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-blue);font-size:13px;">2. type import 分离</strong>
+        <p style="font-size:13px;margin-top:6px;color:var(--text-secondary);">类型导入使用 <code>import type { Foo }</code>，编译时会被完全擦除，不产生运行时代码</p>
+      </div>
+      <div style="background:rgba(139,92,246,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-purple);font-size:13px;">3. 顶层 await</strong>
+        <p style="font-size:13px;margin-top:6px;color:var(--text-secondary);">ES2022 支持在模块顶层直接使用 <code>await</code>，无需包裹在 async 函数中</p>
+      </div>
+      <div style="background:rgba(16,185,129,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-green);font-size:13px;">4. export default</strong>
+        <p style="font-size:13px;margin-top:6px;color:var(--text-secondary);"><code>index.ts</code> 使用 <code>export default plugin</code> 导出插件对象，OpenClaw 框架通过 ESM 的 default import 加载</p>
+      </div>
+    </div>
+    <div class="callout callout-green" style="margin-top:16px;">
+      <strong>为什么选 ESM？</strong>因为 OpenClaw 框架使用 ESM，作为插件必须与框架保持一致。ESM 也是 JavaScript 的未来方向——Node.js 官方推荐新项目使用 ESM。
+    </div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== Q8: OSMS ===== -->
+<div class="section" id="q8">
+  <div class="section-title">
+    <span class="section-num" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">8</span>
+    OSMS 是什么？
+  </div>
+  <p class="section-desc">OSMS = 文件存储服务 —— Agent 给用户发文件的"快递站"</p>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📁</i> OSMS 是什么</h3>
+    <p>OSMS（Object Storage Management Service，对象存储管理服务）是华为云提供的一套文件管理 API。在本项目中，它专门用于 <strong>文件上传</strong>——当 Agent 需要给用户发送文件（图片、文档等）时，文件要先上传到 OSMS，拿到文件 URL，然后在 A2A 消息中引用这个 URL。</p>
+    <div class="callout callout-blue" style="margin-top:12px;">
+      <strong>类比：</strong>OSMS 就像一个快递中转站。你要给朋友寄东西，先打包（Prepare），再送到中转站（Upload），最后确认送达（Complete），拿到一个取件码（fileId/URL）告诉朋友去取。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">🔄</i> 三阶段上传流程</h3>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(245,158,11,0.15);color:var(--accent-orange);">1</div>
+      <div class="phase-body">
+        <h4 style="color:var(--accent-orange);">Prepare（预准备）</h4>
+        <p>告诉 OSMS "我要上传一个文件"。发送文件名、SHA-256 校验值、文件大小。OSMS 返回 <code>objectId</code>、<code>draftId</code> 和上传地址。</p>
+<pre style="margin-top:8px;"><span class="hl-func">POST</span> <span class="hl-str">{baseUrl}/osms/v1/file/manager/prepare</span>
+<span class="hl-comment">// 请求体: fileName, fileSha256, fileSize, fileOwnerInfo</span>
+<span class="hl-comment">// 响应体: objectId, draftId, uploadInfos[{url, method, headers}]</span></pre>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(6,182,212,0.15);color:var(--accent-cyan);">2</div>
+      <div class="phase-body">
+        <h4 style="color:var(--accent-cyan);">Upload（上传文件数据）</h4>
+        <p>使用 Prepare 返回的 URL 和认证信息，将文件二进制数据直接上传到存储节点。</p>
+<pre style="margin-top:8px;"><span class="hl-func">PUT</span> <span class="hl-str">{uploadInfos[0].url}</span>
+<span class="hl-comment">// 使用 uploadInfos[0].headers 认证</span>
+<span class="hl-comment">// Body: 文件二进制数据</span></pre>
+      </div>
+    </div>
+    <div class="phase-row">
+      <div class="phase-num" style="background:rgba(16,185,129,0.15);color:var(--accent-green);">3</div>
+      <div class="phase-body">
+        <h4 style="color:var(--accent-green);">Complete（完成确认）</h4>
+        <p>告诉 OSMS "我上传完了"。OSMS 确认文件完整性，返回最终的 <code>fileId</code> 或文件 URL。</p>
+<pre style="margin-top:8px;"><span class="hl-func">POST</span> <span class="hl-str">{baseUrl}/osms/v1/file/manager/complete</span>
+<span class="hl-comment">// 请求体: objectId, draftId</span>
+<span class="hl-comment">// 响应体: fileId</span>
+
+<span class="hl-comment">// 或者使用 completeAndQuery 直接获取文件 URL:</span>
+<span class="hl-func">POST</span> <span class="hl-str">{baseUrl}/osms/v1/file/manager/completeAndQuery</span>
+<span class="hl-comment">// 响应体: fileDetailInfo.url</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3><i class="emoji-icon">📊</i> OSMS 在项目中的使用场景</h3>
+    <div class="two-col" style="margin-top:12px;">
+      <div style="background:rgba(59,130,246,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-blue);font-size:13px;">send-file-to-user-tool</strong>
+        <p style="font-size:13px;margin-top:6px;color:var(--text-secondary);">Agent 需要给用户发送文件时，先通过 OSMS 上传，然后在 A2A 消息中附带文件的 fileId</p>
+      </div>
+      <div style="background:rgba(139,92,246,0.08);padding:16px;border-radius:8px;">
+        <strong style="color:var(--accent-purple);font-size:13px;">send-media-to-gallery-tool</strong>
+        <p style="font-size:13px;margin-top:6px;color:var(--text-secondary);">Agent 生成图片/媒体后，通过 OSMS 上传再下发到用户设备的相册</p>
+      </div>
+    </div>
+    <div class="callout callout-orange" style="margin-top:16px;">
+      <strong>安全措施：</strong>上传前计算 SHA-256 校验值，确保文件传输完整性。API 调用需要 <code>x-uid</code> 和 <code>x-api-key</code> 认证，确保只有授权用户能上传文件。
+    </div>
+    <p class="file-ref">核心实现: src/file-upload.ts:37-151</p>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ===== FOOTER ===== -->
+<div style="max-width:1000px;margin:0 auto;padding:48px 24px 64px;text-align:center;">
+  <p style="color:var(--text-dim);font-size:14px;">
+    XY Channel v0.0.80-dev | 基于 OpenClaw Plugin SDK | A2A JSON-RPC 2.0 协议
+  </p>
+  <p style="color:var(--text-dim);font-size:12px;margin-top:8px;">
+    源代码: index.ts · src/channel.ts · src/provider.ts · src/websocket.ts · src/bot.ts · src/reply-dispatcher.ts · src/file-upload.ts · src/skill-retriever/
+  </p>
+</div>
+
+<script>
+// Nav active state
+const sections = document.querySelectorAll('.section');
+const navLinks = document.querySelectorAll('nav a');
+
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const id = entry.target.id;
+      navLinks.forEach(link => {
+        link.classList.toggle('active', link.getAttribute('href') === '#' + id);
+      });
+    }
+  });
+}, { threshold: 0.3 });
+
+sections.forEach(section => observer.observe(section));
+</script>
+</body>
+</html>

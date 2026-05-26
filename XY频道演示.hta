@@ -1,0 +1,2202 @@
+<html>
+<HEAD>
+<TITLE>XY Channel 小艺频道插件 - 团队赋能</TITLE>
+<HTA:APPLICATION
+  ID="XYPresentation"
+  APPLICATIONNAME="XY频道演示"
+  BORDER="thick"
+  CAPTION="yes"
+  MAXIMIZEBUTTON="yes"
+  MINIMIZEBUTTON="yes"
+  SHOWINTASKBAR="yes"
+  SINGLEINSTANCE="yes"
+  SYSMENU="yes"
+  WINDOWSTATE="maximize"
+/>
+</HEAD>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XY Channel - PPT演示</title>
+  <style>
+    /* Reset */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; background: #fff; }
+
+    /* Landing state */
+    #landing { width: 100vw; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, #e8f0fe 0%, #f8f9fa 40%, #fff 100%); }
+    #landing h1 { font-size: 28px; font-weight: 700; color: #1a1a1a; margin-bottom: 8px; letter-spacing: -0.5px; }
+    #landing p.subtitle { font-size: 16px; color: #666; margin-bottom: 36px; }
+    #landing .start-btn { height: 52px; padding: 0 40px; background: linear-gradient(135deg, #1a73e8, #4285f4); color: #fff; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 16px rgba(26,115,232,0.3); transition: all 0.2s; }
+    #landing .start-btn:hover { background: linear-gradient(135deg, #1557b0, #1a73e8); box-shadow: 0 6px 24px rgba(26,115,232,0.4); transform: translateY(-1px); }
+    #landing .landing-footer { position: absolute; bottom: 24px; font-size: 13px; color: #bbb; }
+
+    /* Slide viewport — contains the scaled slide frame */
+    #slide-view { display: none; width: 100vw; height: 100vh; background: rgba(0,0,0,0.04); position: relative; }
+    .slide-viewport { width: 100%; height: calc(100vh - 48px); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .slide-frame {
+      width: 960px; height: 540px; /* 16:9 */
+      background: #fff;
+      transform-origin: center center;
+      padding: 32px 32px 16px 32px;
+      overflow: hidden;
+      border-radius: 6px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.1), 0 1px 4px rgba(0,0,0,0.06);
+      transition: opacity 200ms ease;
+    }
+    .slide-frame.fading { opacity: 0; }
+
+    /* Cover layout (D-02) */
+    .layout-cover { text-align: center; padding-top: 56px; }
+    .layout-cover .cover-title { font-size: 40px; font-weight: 700; color: #1a1a1a; line-height: 1.15; margin-bottom: 12px; letter-spacing: -0.5px; }
+    .layout-cover .cover-subtitle { font-size: 17px; color: #555; margin-bottom: 36px; font-weight: 400; }
+    .layout-cover .cover-bullets { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .layout-cover .cover-bullets span { display: inline-block; padding: 6px 18px; background: #e8f0fe; color: #1a73e8; border-radius: 20px; font-size: 13px; font-weight: 500; }
+    /* Cover slide has gradient + accent bar via inline style in renderSlide */
+
+    /* Text layout (D-05) */
+    .layout-text .slide-title { font-size: 24px; font-weight: 600; color: #1a1a1a; margin-bottom: 16px; padding-left: 12px; border-left: 3px solid #1a73e8; }
+    .layout-text .slide-bullets { list-style: none; }
+    .layout-text .slide-bullets li { font-size: 16px; color: #444; line-height: 1.6; padding: 6px 0 6px 18px; position: relative; }
+    .layout-text .slide-bullets li::before { content: ""; position: absolute; left: 0; top: 13px; width: 6px; height: 6px; background: #1a73e8; border-radius: 50%; }
+
+    /* Code layout (D-03) */
+    .layout-code .slide-title { font-size: 24px; font-weight: 600; color: #1a1a1a; margin-bottom: 12px; padding-left: 12px; border-left: 3px solid #1a73e8; }
+    .layout-code .slide-bullets { list-style: none; margin-bottom: 12px; }
+    .layout-code .slide-bullets li { font-size: 15px; color: #555; line-height: 1.5; padding: 2px 0 2px 16px; position: relative; }
+    .layout-code .slide-bullets li::before { content: ""; position: absolute; left: 0; top: 10px; width: 5px; height: 5px; background: #1a73e8; border-radius: 50%; }
+    .layout-code .code-block { background: #f6f8fa; border-radius: 0 10px 10px 0; border-left: 3px solid #1a73e8; padding: 16px; font-family: "SFMono-Regular", "Cascadia Mono", "Menlo", monospace; font-size: 13px; line-height: 1.5; overflow: auto; white-space: pre; max-height: 280px; }
+    .layout-code .code-source { text-align: right; font-size: 12px; color: #999; margin-top: 4px; font-style: italic; }
+
+    /* SVG layout (D-04) */
+    .layout-svg .slide-title { font-size: 24px; font-weight: 600; color: #1a1a1a; margin-bottom: 4px; padding-left: 12px; border-left: 3px solid #1a73e8; }
+    .layout-svg .slide-desc { font-size: 13px; color: #888; margin-bottom: 8px; }
+    .layout-svg .svg-container { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+
+    /* Toolbar (D-06, D-07, D-08) */
+    .toolbar {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 48px;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(0,0,0,0.06);
+      box-shadow: 0 -2px 12px rgba(0,0,0,0.06);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; z-index: 100;
+    }
+    .toolbar-left { display: flex; align-items: center; gap: 4px; }
+    .toolbar-center { font-size: 13px; color: #888; font-weight: 500; }
+    .toolbar-right { display: flex; align-items: center; gap: 4px; }
+    .toolbar .nav-btn {
+      width: 40px; height: 40px; border: none; background: transparent;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      border-radius: 8px; position: relative;
+      transition: background 0.15s;
+    }
+    .toolbar .nav-btn:hover { background: #e8f0fe; }
+    .toolbar .nav-btn:hover .css-icon { color: #1a73e8; }
+    .toolbar .nav-btn:active { background: #d2e3fc; }
+    .toolbar .nav-btn:active .css-icon { color: #1a73e8; }
+    .toolbar .nav-btn:disabled { cursor: default; }
+    .toolbar .nav-btn:disabled .css-icon { color: #ddd; }
+    .toolbar .nav-btn:disabled:hover { background: transparent; }
+    .nav-btn .css-icon { color: #555; }
+
+    /* Progress bar (D-07) */
+    .progress-bar { position: absolute; bottom: 0; left: 0; height: 3px; background: linear-gradient(90deg, #1a73e8, #4285f4); transition: width 200ms ease; }
+
+    /* Syntax highlight tokens (Phase 4 highlightTS output) */
+    .tk-keyword { color: #d73a49; }
+    .tk-string { color: #032f62; }
+    .tk-comment { color: #6a737d; }
+    .tk-type { color: #6f42c1; }
+    .tk-number { color: #005cc5; }
+
+    /* SVG interactive nodes inside slides */
+    .arch-node { cursor: default; transition: filter 0.15s; }
+    .arch-node[data-module] { cursor: pointer; }
+    .arch-node[data-module]:hover rect { fill: #e8f0fe; stroke: #1a73e8; stroke-width: 2; }
+    .arch-node[data-module]:hover { filter: drop-shadow(0 2px 4px rgba(26,115,232,0.2)); }
+    .flow-node[data-module] { cursor: pointer; }
+    .flow-node[data-module]:hover rect { fill: #e8f0fe; stroke: #1a73e8; stroke-width: 2; }
+
+    /* Call chain layout */
+    .layout-chain { display: flex; flex-direction: column; height: 100%; }
+    .layout-chain .slide-title { font-size: 22px; font-weight: 600; color: #1a1a1a; margin-bottom: 8px; padding-left: 12px; border-left: 3px solid #1a73e8; }
+    .layout-chain .slide-bullets { list-style: none; margin-bottom: 10px; }
+    .layout-chain .slide-bullets li { font-size: 13px; color: #555; line-height: 1.4; padding: 1px 0 1px 14px; position: relative; }
+    .layout-chain .slide-bullets li::before { content: ""; position: absolute; left: 0; top: 8px; width: 4px; height: 4px; background: #1a73e8; border-radius: 50%; }
+    .chain-table { flex: 1; overflow: auto; }
+    .chain-row { display: flex; align-items: flex-start; padding: 6px 10px; border-radius: 6px; font-size: 12px; line-height: 1.4; transition: background 0.15s, box-shadow 0.15s; }
+    .chain-row:nth-child(odd) { background: #f8f9fa; }
+    .chain-row:hover { background: #e8f0fe; cursor: pointer; box-shadow: 0 1px 4px rgba(26,115,232,0.1); }
+    .chain-row.active { background: #fff3cd; border-left: 3px solid #f59e0b; }
+    .chain-num { min-width: 22px; color: #1a73e8; font-weight: 600; font-family: "SFMono-Regular", "Menlo", monospace; flex-shrink: 0; }
+    .chain-func { min-width: 220px; color: #d73a49; font-family: "SFMono-Regular", "Menlo", monospace; font-weight: 500; flex-shrink: 0; }
+    .chain-loc { min-width: 160px; color: #6f42c1; font-family: "SFMono-Regular", "Menlo", monospace; font-size: 11px; flex-shrink: 0; }
+    .chain-desc { color: #333; }
+    /* Code popup for call chain (shared with team-page style) */
+    .ppt-code-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1000; background: #fff; border: 1px solid #1a73e8; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.25); max-width: 680px; width: 85vw; max-height: 60vh; display: flex; flex-direction: column; }
+    .ppt-code-popup-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: #e8f0fe; border-bottom: 1px solid #d2e3fc; border-radius: 8px 8px 0 0; }
+    .ppt-code-popup-header span { font-size: 12px; font-weight: 600; color: #1a73e8; font-family: "SFMono-Regular", "Menlo", monospace; }
+    .ppt-code-popup-close { background: none; border: none; font-size: 18px; color: #666; cursor: pointer; padding: 2px 6px; }
+    .ppt-code-popup-close:hover { background: #d2e3fc; border-radius: 3px; }
+    .ppt-code-popup pre { margin: 0; padding: 10px 14px; overflow: auto; flex: 1; font-size: 12px; line-height: 1.55; }
+    .ppt-code-popup .code-line { display: flex; font-family: "SFMono-Regular", "Menlo", monospace; }
+    .ppt-code-popup .code-line.highlighted { background: #fff3cd; border-left: 3px solid #f59e0b; }
+    .ppt-code-popup .line-num { min-width: 36px; text-align: right; padding-right: 10px; color: #aaa; user-select: none; flex-shrink: 0; }
+    .ppt-code-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.35); z-index: 999; }
+    /* Back to overview button */
+    .back-to-overview { position: absolute; top: 10px; right: 14px; padding: 4px 12px; background: #e8f0fe; color: #1a73e8; border: 1px solid #d2e3fc; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer; z-index: 10; }
+    .back-to-overview:hover { background: #d2e3fc; }
+
+    /* Iframe layout — embedded interactive graph */
+    .layout-iframe .slide-title { font-size: 24px; font-weight: 600; color: #1a1a1a; margin-bottom: 12px; padding-left: 12px; border-left: 3px solid #1a73e8; }
+    .layout-iframe .iframe-container { flex: 1; overflow: hidden; border-radius: 8px; border: 1px solid #e0e0e0; }
+    .layout-iframe .iframe-container iframe { width: 100%; height: 100%; border: none; }
+
+    /* TOC layout — agenda style */
+    .layout-toc { display: flex; flex-direction: column; gap: 0; padding-top: 4px; }
+    .layout-toc .toc-title { font-size: 24px; font-weight: 600; color: #1a1a1a; margin-bottom: 14px; padding-left: 12px; border-left: 3px solid #1a73e8; }
+    .layout-toc .toc-row { display: flex; align-items: baseline; gap: 14px; padding: 10px 16px; border-radius: 6px; cursor: pointer; transition: background 0.15s; }
+    .layout-toc .toc-row:hover { background: #e8f0fe; }
+    .layout-toc .toc-row:hover .toc-name { color: #1a73e8; }
+    .layout-toc .toc-idx { font-size: 14px; font-weight: 700; color: #1a73e8; min-width: 20px; text-align: center; }
+    .layout-toc .toc-name { font-size: 16px; font-weight: 600; color: #1a1a1a; min-width: 110px; transition: color 0.15s; }
+    .layout-toc .toc-desc { font-size: 13px; color: #888; flex: 1; }
+    .layout-toc .toc-pages { font-size: 12px; color: #aaa; margin-left: auto; white-space: nowrap; }
+
+    /* SVG styles for slide-rendered diagrams */
+    .arch-layer-band { fill: #f0f4f8; rx: 6; }
+    .arch-layer-label { font-size: 13px; font-weight: 600; fill: #1a1a1a; }
+    .arch-layer-desc { font-size: 11px; fill: #888; }
+    .arch-node rect { fill: #f0f4f8; stroke: #ccc; stroke-width: 1; rx: 4; }
+    .arch-node text { font-size: 12px; fill: #333; }
+    .arch-dep-arrow { stroke: #bbb; stroke-width: 1.5; marker-end: url(#arrowhead); }
+    .flow-node rect { fill: #f0f4f8; stroke: #ccc; stroke-width: 1; rx: 4; }
+    .flow-node text { font-size: 11px; fill: #333; }
+    .flow-label { font-size: 10px; fill: #888; }
+    .flow-arrow { stroke: #1a73e8; stroke-width: 1.5; marker-end: url(#flow-arrowhead); }
+
+    /* Thumbnail overview mode (D-11, D-12, D-13, D-14) */
+    #thumb-view { display: none; width: 100vw; height: 100vh; background: #fff; flex-direction: column; transition: opacity 200ms ease; }
+    #thumb-view.active { display: flex; }
+    .thumb-header { height: 48px; background: #fff; border-bottom: 1px solid #e0e0e0; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; flex-shrink: 0; }
+    .thumb-header h2 { font-size: 16px; font-weight: 600; color: #1a1a1a; }
+    .thumb-header .back-btn { height: 36px; padding: 0 16px; background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; font-size: 13px; color: #333; cursor: pointer; }
+    .thumb-header .back-btn:hover { background: #f6f8fa; }
+    .thumb-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 24px; flex: 1; overflow-y: auto; align-content: start; }
+    .thumb-card { background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); cursor: pointer; overflow: hidden; transition: border-color 150ms, box-shadow 150ms; }
+    .thumb-card:hover { border-color: #1a73e8; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .thumb-card.active { border: 2px solid #1a73e8; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .thumb-card .thumb-render { width: 960px; height: 540px; transform: scale(0.3); transform-origin: top left; pointer-events: none; }
+    .thumb-card .thumb-wrapper { width: 288px; height: 162px; overflow: hidden; position: relative; }
+    .thumb-card .thumb-label { padding: 6px 8px; font-size: 13px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Thumb toolbar */
+    .thumb-toolbar { height: 48px; background: #fafafa; border-top: 1px solid #e0e0e0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #888; flex-shrink: 0; }
+    /* Mode transition fade */
+    #slide-view.fading-mode { opacity: 0; transition: opacity 200ms ease; }
+    #thumb-view.fading-mode { opacity: 0; }
+  </style>
+<script>window.resizeTo(screen.availWidth, screen.availHeight);window.moveTo(0,0);</script></head>
+<body>
+  <!-- Phase 5: 演示引擎 DOM -->
+  <div id="landing">
+    <h1>XY Channel PPT演示</h1>
+    <p class="subtitle">点击下方按钮开始全屏演示</p>
+    <button class="start-btn" id="start-btn">开始演示</button>
+    <p class="landing-footer">36 张幻灯片 | 方向键/点击/滚轮翻页 | Escape退出</p>
+  </div>
+
+  <div id="slide-view">
+    <div class="slide-viewport">
+      <div id="slide-frame" class="slide-frame" role="region" aria-label="幻灯片 1"></div>
+    </div>
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <!-- Grid button placeholder for Phase 5 Plan 02 (thumbnail toggle) -->
+        <button class="nav-btn" id="btn-thumb" aria-label="缩略图概览" title="缩略图概览">
+          <span class="css-icon" style="display:grid; grid-template-columns:1fr 1fr; gap:3px; width:15px; height:15px;">
+            <span style="background:#555;width:6px;height:6px;border-radius:1px;"></span>
+            <span style="background:#555;width:6px;height:6px;border-radius:1px;"></span>
+            <span style="background:#555;width:6px;height:6px;border-radius:1px;"></span>
+            <span style="background:#555;width:6px;height:6px;border-radius:1px;"></span>
+          </span>
+        </button>
+        <button class="nav-btn" id="btn-prev" aria-label="上一张">
+          <span class="css-icon" style="display:inline-block; width:10px; height:10px; border-left:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); margin-right:-3px;"></span>
+        </button>
+      </div>
+      <div class="toolbar-center" id="slide-counter" aria-label="演示进度">1 / 30</div>
+      <div class="toolbar-right">
+        <button class="nav-btn" id="btn-next" aria-label="下一张">
+          <span class="css-icon" style="display:inline-block; width:10px; height:10px; border-right:2px solid currentColor; border-top:2px solid currentColor; transform:rotate(45deg); margin-left:-3px;"></span>
+        </button>
+      </div>
+      <div class="progress-bar" id="progress-bar" aria-valuenow="1" aria-valuemin="1" aria-valuemax="26" aria-label="演示进度"></div>
+    </div>
+  </div>
+
+  <!-- Thumbnail overview mode (Plan 02) -->
+  <div id="thumb-view">
+    <div class="thumb-header">
+      <h2>幻灯片概览</h2>
+      <button class="back-btn" id="thumb-back-btn">返回演示</button>
+    </div>
+    <div class="thumb-grid" id="thumb-grid"></div>
+    <div class="thumb-toolbar" id="thumb-toolbar"></div>
+  </div>
+
+  <script>
+  // =====================================================
+  // 工具函数（从 team-page.html 提取）
+  // =====================================================
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function highlightTS(code) {
+    // Step 1: Escape HTML special characters
+    var html = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    // Step 2: Placeholder array to prevent nested replacements
+    var tokens = [];
+    var placeholder = function(cls, text) {
+      var idx = tokens.length;
+      tokens.push('<span class="tk-' + cls + '">' + text + '</span>');
+      return '__PH_' + idx + '__';
+    };
+
+    // Step 3: Match by priority — comments > strings > keywords > types > numbers
+    // Single-line comments
+    html = html.replace(/(\/\/.*$)/gm, function(m) { return placeholder('comment', m); });
+    // Multi-line comments
+    html = html.replace(/(\/\*[\s\S]*?\*\/)/g, function(m) { return placeholder('comment', m); });
+    // Strings (single, double, template)
+    html = html.replace(/('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)/g, function(m) { return placeholder('string', m); });
+    // Keywords
+    html = html.replace(/\b(import|export|from|const|let|var|function|class|interface|type|extends|implements|return|if|else|try|catch|throw|new|async|await|private|public|static|readonly|void|null|undefined|true|false|this|of|in|as)\b/g, function(m) { return placeholder('keyword', m); });
+    // Type names (PascalCase, at least 2 chars to avoid false matches)
+    html = html.replace(/\b([A-Z][a-zA-Z0-9]+)\b/g, function(m) { return placeholder('type', m); });
+    // Numbers
+    html = html.replace(/\b(\d+)\b/g, function(m) { return placeholder('number', m); });
+
+    // Step 4: Restore placeholders
+    html = html.replace(/__PH_(\d+)__/g, function(_, idx) { return tokens[parseInt(idx)]; });
+    return html;
+  }
+
+  // =====================================================
+  // SVG 架构数据（从 team-page.html 复制）
+  // =====================================================
+
+  var archLayersData = [
+    {
+      id: 'entry', name: '入口层', desc: '插件注册和生命周期管理',
+      modules: [
+        { id: 'plugin-entry', label: 'index.ts' }
+      ]
+    },
+    {
+      id: 'channel', name: '通道层', desc: '消息路由、出站投递、WebSocket监控',
+      modules: [
+        { id: 'channel', label: 'channel.ts' },
+        { id: 'bot', label: 'bot.ts' },
+        { id: 'monitor', label: 'monitor.ts' }
+      ]
+    },
+    {
+      id: 'provider', name: 'Provider层', desc: 'LLM请求包装、重试逻辑',
+      modules: [
+        { id: 'provider', label: 'provider.ts' }
+      ]
+    },
+    {
+      id: 'protocol', name: '协议层', desc: 'A2A协议、WebSocket传输',
+      modules: [
+        { id: 'websocket', label: 'websocket.ts' },
+        { id: 'parser', label: 'parser.ts' },
+        { id: 'formatter', label: 'formatter.ts' },
+        { id: 'reply-dispatcher', label: 'reply-dispatcher.ts' },
+        { id: 'types', label: 'types.ts' }
+      ]
+    },
+    {
+      id: 'tool', name: '工具层', desc: '设备交互工具和命令执行',
+      modules: [
+        { id: 'session-manager', label: 'session-manager.ts' },
+        { id: 'location-tool', label: 'location-tool.ts' }
+      ]
+    },
+    {
+      id: 'utility', name: '服务层', desc: '跨切面服务和状态管理',
+      modules: [
+        { id: 'file-upload', label: 'file-upload.ts' },
+        { id: 'push-service', label: 'push.ts' },
+        { id: 'outbound', label: 'outbound.ts' },
+        { id: 'self-evolution', label: 'self-evolution.ts' },
+        { id: 'config-manager', label: 'config-manager.ts' },
+        { id: 'task-manager', label: 'task-manager.ts' }
+      ]
+    }
+  ];
+
+  var archFlowsData = {
+    inbound: {
+      name: '入站消息流',
+      nodes: [
+        { id: 'websocket', label: 'WebSocket', desc: '接收消息', func: 'on("message")', x: 0 },
+        { id: 'monitor', label: 'monitor.ts', desc: '会话队列', func: 'messageHandler()', x: 1 },
+        { id: 'bot', label: 'bot.ts', desc: '路由处理', func: 'handleXYMessage()', x: 2 },
+        { id: 'parser', label: 'parser.ts', desc: '解析A2A', func: 'parseA2AMessage()', x: 3 },
+        { id: 'reply-dispatcher', label: 'dispatcher', desc: '流式调度', func: 'createXYReplyDispatcher()', x: 4 },
+        { id: null, label: 'Agent', desc: 'LLM处理', func: 'dispatchReply()', x: 5 },
+        { id: 'formatter', label: 'formatter.ts', desc: '格式化响应', func: 'sendA2AResponse()', x: 6 },
+        { id: 'websocket', label: 'WebSocket', desc: '发送回复', func: 'sendMessage()', x: 7 }
+      ]
+    },
+    outbound: {
+      name: '出站推送流',
+      nodes: [
+        { id: null, label: 'Agent', desc: '发起推送', func: 'sendText()', x: 0 },
+        { id: 'outbound', label: 'outbound.ts', desc: '出站适配', func: 'resolveTarget()', x: 1 },
+        { id: null, label: 'pushData', desc: '持久化', func: 'savePushData()', x: 2 },
+        { id: 'push-service', label: 'push.ts', desc: '推送服务', func: 'sendPush()', x: 3 },
+        { id: null, label: 'Huawei', desc: '华为云', func: 'POST webhook', x: 4 },
+        { id: 'websocket', label: 'WebSocket', desc: 'Trigger回调', func: 'handleTrigger()', x: 5 }
+      ]
+    },
+    'tool-exec': {
+      name: '工具执行流',
+      nodes: [
+        { id: null, label: 'Agent', desc: '调用工具', func: 'tool.execute()', x: 0 },
+        { id: 'session-manager', label: 'session-mgr', desc: '获取上下文', func: 'getContext()', x: 1 },
+        { id: null, label: 'Tool', desc: '构建命令', func: 'buildCommand()', x: 2 },
+        { id: 'formatter', label: 'formatter.ts', desc: '发送命令', func: 'sendCommand()', x: 3 },
+        { id: 'websocket', label: 'WebSocket', desc: '收发数据', func: 'on("data-event")', x: 4 },
+        { id: null, label: 'Tool', desc: '返回结果', func: 'resolve(outputs)', x: 5 }
+      ]
+    }
+  };
+
+  // =====================================================
+  // SVG 节点到幻灯片的映射表（UI-SPEC.md）
+  // =====================================================
+
+  var svgNodeToSlideMap = {
+    // Protocol layer — direct code slides
+    'websocket': 'websocket',          // dedicated WebSocket code slide (src/websocket.ts)
+    'heartbeat': 'websocket',          // heartbeat is part of WebSocket manager
+    'reply-dispatcher': 'reply-dispatcher', // dedicated dispatcher code slide (src/reply-dispatcher.ts)
+
+    // Channel layer — dedicated code slides
+    'channel': 'channel-code',         // channel.ts startAccount + message routing
+    'bot': 'message-handling',         // code source is literally src/bot.ts
+    'parser': 'parser-code',           // parseA2AMessage() from parser.ts
+
+    // Monitor — its specific role (messageHandler step) is best seen in inbound chain
+    'monitor': 'monitor-code',          // Steer concurrent message queue management
+
+    // Protocol layer — formatter's sendA2AResponse is the final step of inbound chain
+    'formatter': 'formatter-code',     // dedicated formatter code slide
+
+    // Tool layer — tool-execution code slide is from location-tool.ts
+    'session-manager': 'session-manager-code', // dedicated session manager code slide
+    'location-tool': 'tool-execution', // dedicated tool code slide (src/tools/location-tool.ts)
+    'tools': 'tool-execution',         // generic tools → tool execution slide
+
+    // Utility layer — dedicated chain slides
+    'file-upload': 'chain-upload',     // dedicated upload chain
+    'push-service': 'chain-push',      // step 5: sendPush()
+    'outbound': 'outbound-code',       // dedicated outbound code slide
+
+    // Entry layer — dedicated code slide
+    'plugin-entry': 'plugin-entry',    // index.ts register() + hook setup
+    'index': 'plugin-entry',           // same as plugin-entry
+
+    // Provider layer — dedicated code slide
+    'provider': 'provider',            // retry stream with exponential backoff
+
+    // Protocol layer — type definitions
+    'types': 'types-def',              // XYChannelConfig + A2AJsonRpcRequest
+
+    // Utility layer — dedicated code slides
+    'config-manager': 'config-manager',   // session-level pushId management
+    'config': 'config-manager',           // same module
+    'self-evolution': 'self-evolution',   // file-driven state management
+    'skill-retriever': 'modules-overview', // mentioned in modules overview
+    'task-manager': 'task-manager'        // Steer mode taskId tracking
+  };
+
+  // =====================================================
+  // 布局推断函数（D-06）
+  // =====================================================
+
+  function getSlideLayout(slide) {
+    if (slide.iframeSrc) return 'iframe-layout';
+    if (slide.svgKey) return 'svg-fullwidth';
+    if (slide.callChain) return 'chain-layout';
+    if (slide.codeSnippet) return 'code-layout';
+    return 'text-layout';
+  }
+
+  // =====================================================
+  // 幻灯片数据数组 — 13 张幻灯片（D-01）
+  // =====================================================
+
+  const slides = [
+    // #1 封面
+    {
+      id: 'cover',
+      title: 'XY Channel 小艺频道插件',
+      subtitle: 'OpenClaw 插件架构与技术解析',
+      bullets: [
+        'A2A 协议双向通信',
+        'WebSocket 长连接管理',
+        '18 个功能模块',
+        '流式回复 + 自进化系统'
+      ],
+      notes: '开场30秒：项目定位是 OpenClaw 框架与小艺设备的桥接插件'
+    },
+
+    // 目录
+    {
+      id: 'toc',
+      title: '目录',
+      tocItems: [
+        { name: '▎第一部分：框架解读', desc: '', goto: 'overview', isHeader: true },
+        { name: '概述', desc: '项目概览、技术栈、ESM 模块、A2A 协议', goto: 'overview' },
+        { name: '架构与流程', desc: '6层架构、知识图谱、三条消息流', goto: 'sec-arch' },
+        { name: '调用链详解', desc: '入站/工具/推送/上传代码级调用链', goto: 'sec-chain' },
+        { name: '核心模块代码', desc: 'WebSocket、消息处理、工具执行、Provider', goto: 'sec-core' },
+        { name: 'Hook 机制', desc: '插件注册、技能检索、安全审核', goto: 'sec-hook' },
+        { name: '服务与管理', desc: '类型定义、配置、自进化、任务管理', goto: 'sec-service' },
+        { name: '▎第二部分：测试环境实操', desc: '', goto: 'section-practice', isHeader: true },
+        { name: '测试环境调试', desc: '沙箱登录、日志查看、插件安装', goto: 'debug-overview' },
+        { name: '开发指引', desc: '开发路径、资源与联系', goto: 'dev-guide' },
+      ],
+      notes: '目录页：点击章节可跳转'
+    },
+
+    // #2 项目概览
+    {
+      id: 'overview',
+      title: '项目概览',
+      bullets: [
+        '桥接 OpenClaw AI 框架与小艺语音助手',
+        '实现 A2A (Agent-to-Agent) JSON-RPC 2.0 双向通信',
+        '支持设备工具集：定位、日历、闹钟、联系人、文件操作',
+        '流式回复管理，支持 Steer 并发消息模式',
+        '自进化系统：捕获并复用用户定义的行为'
+      ],
+      notes: '用1分钟概述项目定位，强调桥接角色'
+    },
+
+    // #3 技术栈
+    {
+      id: 'techstack',
+      title: '技术栈',
+      bullets: [
+        'TypeScript + ESM 模块系统',
+        'OpenClaw Plugin SDK (ChannelPlugin + ProviderPlugin)',
+        'WebSocket (ws) 长连接通信',
+        'AsyncLocalStorage 会话隔离',
+        'Node.js 20+ 运行时'
+      ],
+      notes: '快速过技术栈，不需要展开细节'
+    },
+
+    // ESM 模块系统
+    {
+      id: 'esm-explained',
+      title: 'ESM 模块系统',
+      bullets: [
+        'ECMAScript Modules — JavaScript 官方模块标准（vs CommonJS 的 require）',
+        'package.json 中 "type": "module" 启用 ESM 模式',
+        'import/export 静态语法：编译时可分析依赖关系，支持 tree-shaking',
+        '本项目约定：导入路径带 .js 后缀 — import { foo } from "./bar.js"',
+        '优势：静态分析、顶层 await、浏览器与 Node.js 通用格式'
+      ],
+      notes: '1分钟快速解释 ESM，强调 .js 后缀约定'
+    },
+
+    // A2A 协议
+    {
+      id: 'a2a-protocol',
+      title: 'A2A 协议 — Agent-to-Agent 通信',
+      bullets: [
+        'A2A = Agent-to-Agent，基于 JSON-RPC 2.0 的双向通信协议',
+        '消息结构：{ jsonrpc: "2.0", method, params: { sessionId, message }, id }',
+        '双向通信：请求/响应（入站消息处理）+ 推送通知（出站推送）',
+        '在 6 层架构中属于「协议层」— 由 websocket.ts / parser.ts / formatter.ts 实现',
+        'WebSocket 作为传输通道承载 A2A 协议报文'
+      ],
+      notes: '解释 A2A 协议核心概念，强调它在协议层的定位'
+    },
+
+    // ── 章节：架构与流程 ──
+    {
+      id: 'sec-arch',
+      title: '架构与流程',
+      subtitle: '6层架构、交互式图谱、三条消息流',
+      section: 'arch',
+      bullets: ['架构全景', '知识图谱', '入站/出站/工具执行流', '核心模块总览', 'Steer并发模式'],
+      notes: '章节页：架构与流程'
+    },
+
+    // #4 架构全景（SVG）
+    {
+      id: 'architecture',
+      title: '6 层架构全景',
+      bullets: [
+        '入口层 -> 通道层 -> Provider 层 -> 协议层 -> 工具层 -> 服务层',
+        '单向依赖：上层调用下层，下层不感知上层',
+        '每层职责明确，可独立理解和修改'
+      ],
+      svgKey: 'arch',
+      notes: '重点讲解每层职责，这是理解项目的关键。约2分钟'
+    },
+
+    // #5 知识图谱（iframe嵌入）
+    {
+      id: 'knowledge-graph',
+      title: '交互式知识图谱',
+      bullets: [
+        '15个功能模块的依赖关系图谱',
+        '可拖拽节点、悬停查看依赖详情',
+        '实线=直接依赖，虚线=间接/可选依赖'
+      ],
+      iframeSrc: 'graphify-out/arch-graph.html',
+      notes: '交互式知识图谱：由 graphify 从源码自动提取641个节点、1478条边，聚合成15个核心模块。演示时可拖拽节点梳理关系。'
+    },
+
+    // #6 入站消息流（SVG）
+    {
+      id: 'flow-inbound',
+      title: '入站消息流',
+      bullets: [
+        'WebSocket 接收 -> 解析 -> 会话队列 -> 路由处理',
+        '流式回复调度 -> Agent 处理 -> 格式化 -> 响应',
+        '支持 Steer 模式并发消息'
+      ],
+      svgKey: 'flow-inbound',
+      notes: '入站流入口为什么是 WebSocket？因为 xy_channel 作为 OpenClaw 插件，运行在服务端，与小艺设备之间只有一条 WebSocket 长连接。设备发送的所有消息（语音、文字、文件、Trigger 回调）都通过这条连接到达，所以 WebSocket 是唯一的消息入口。它承担了"传输层"角色，A2A 协议报文（JSON-RPC 2.0）作为 payload 承载在其中。'
+    },
+
+    // #6 出站推送流（SVG）
+    {
+      id: 'flow-outbound',
+      title: '出站推送流',
+      bullets: [
+        'Agent 调用工具 -> 出站适配 -> 推送服务',
+        '持久化 pushDataId -> 广播推送 -> WebSocket 投递',
+        '支持定时任务和出站消息两种触发方式'
+      ],
+      svgKey: 'flow-outbound',
+      notes: '与入站流对比讲解，强调推送机制'
+    },
+
+    // 工具执行流（SVG）
+    {
+      id: 'flow-tool-exec',
+      title: '工具执行流',
+      bullets: [
+        'Agent 调用工具 -> 获取会话上下文 -> 构建命令',
+        'WebSocket 收发设备数据 -> Promise 等待异步响应（60s 超时）'
+      ],
+      svgKey: 'flow-tool-exec',
+      notes: '所有设备工具遵循相同模式：execute -> getContext -> buildCommand -> sendCommand -> waitForResponse'
+    },
+
+    // #7 核心模块总览
+    {
+      id: 'modules-overview',
+      title: '核心模块总览',
+      bullets: [
+        '入口层：index.ts — 插件注册、Hook 配置',
+        '通道层：channel.ts + bot.ts + monitor.ts — 消息路由与监控',
+        'Provider 层：provider.ts — LLM 请求包装与重试',
+        '协议层：websocket.ts + parser.ts + formatter.ts + reply-dispatcher.ts',
+        '工具层：session-manager.ts + location-tool.ts 等 12 个工具',
+        '服务层：file-upload.ts + push.ts + self-evolution.ts 等管理器'
+      ],
+      notes: '快速浏览所有模块名称，不展开细节'
+    },
+
+    // Steer 并发消息模式
+    {
+      id: 'steer-mode',
+      title: 'Steer 并发消息模式',
+      bullets: [
+        '场景：用户在 AI 处理中发新消息，希望"转向"新话题',
+        '普通模式：同一会话消息串行排队，前一条完成后才处理下一条',
+        'Steer 模式：检测到活跃任务时，新消息不入队、直接并发执行',
+        '关键机制：task-manager 跟踪活跃 taskId + 引用计数管理',
+        'reply-dispatcher 的 follower 角色跳过状态更新，避免干扰主任务',
+        '配置方式：cfg.messages.queue.mode = "steer"'
+      ],
+      notes: '约1分钟讲解 Steer 模式的设计动机和实现要点'
+    },
+
+    // ── 章节：调用链详解 ──
+    {
+      id: 'sec-chain',
+      title: '调用链详解',
+      subtitle: '代码级调用链追踪',
+      section: 'chain',
+      bullets: ['入站消息链', '设备工具执行链', '推送消息链', '文件上传三阶段'],
+      notes: '章节页：调用链详解'
+    },
+
+    // #8 入站消息调用链
+    {
+      id: 'chain-inbound',
+      title: '入站消息 — 代码调用链',
+      bullets: [
+        'WebSocket 接收消息 → 解析 JSON-RPC → 触发事件',
+        'Monitor 分发到会话队列 → 检测 Steer 并发',
+        'Bot 解析消息 → 创建 Dispatcher → 分发到 Agent',
+        '流式回复 → 格式化为 A2A 响应 → WebSocket 发送'
+      ],
+      callChain: [
+        { func: 'ws.on("message")', file: 'websocket.ts', line: 325, desc: 'WebSocket 接收到新消息' },
+        { func: 'handleMessage()', file: 'websocket.ts', line: 412, desc: '解析 JSON-RPC，判断消息格式' },
+        { func: 'emit("message")', file: 'websocket.ts', line: 517, desc: '触发 message 事件' },
+        { func: 'messageHandler()', file: 'monitor.ts', line: 96, desc: 'Monitor 层分发，检测 Steer 并发' },
+        { func: 'handleXYMessage()', file: 'bot.ts', line: 47, desc: '消息路由入口' },
+        { func: 'parseA2AMessage()', file: 'parser.ts', line: 20, desc: '提取 sessionId/taskId/parts' },
+        { func: 'dispatchReplyFromConfig()', file: 'bot.ts', line: 376, desc: '分发到 Agent 处理' },
+        { func: 'deliver()', file: 'reply-dispatcher.ts', line: 149, desc: '流式发送每个回复块' },
+        { func: 'sendA2AResponse()', file: 'formatter.ts', line: 34, desc: '格式化并发送最终 A2A 响应' }
+      ],
+      notes: '沿着调用链讲解，每个步骤对应一行代码，约2分钟'
+    },
+
+    // #9 设备工具执行调用链
+    {
+      id: 'chain-tool',
+      title: '设备工具执行 — 代码调用链',
+      bullets: [
+        'Agent 调用工具 → 获取会话上下文',
+        '构建 A2A 命令 → WebSocket 发送 → 等待异步响应',
+        'Promise + 60s 超时 → 解析设备返回数据'
+      ],
+      callChain: [
+        { func: 'tool.execute()', file: 'location-tool.ts', line: 23, desc: '工具执行入口（以定位工具为例）' },
+        { func: 'getCurrentSessionContext()', file: 'session-manager.ts', line: 130, desc: '从 AsyncLocalStorage 获取会话数据' },
+        { func: 'getXYWebSocketManager()', file: 'client.ts', line: 28, desc: '获取缓存的 WebSocket 连接' },
+        { func: 'buildCommand()', file: 'location-tool.ts', line: 39, desc: '构建 A2A 命令对象（header + payload）' },
+        { func: 'sendCommand()', file: 'formatter.ts', line: 246, desc: '构建 artifact update 并编码为 data part' },
+        { func: 'wsManager.sendMessage()', file: 'websocket.ts', line: 143, desc: '通过 WebSocket 发送到设备' },
+        { func: "on('data-event')", file: 'location-tool.ts', line: 79, desc: '监听设备返回事件（60s 超时）' }
+      ],
+      notes: '展示典型工具执行流程，所有设备工具遵循相同模式'
+    },
+
+    // #10 推送消息调用链
+    {
+      id: 'chain-push',
+      title: '推送消息 — 代码调用链',
+      bullets: [
+        'Agent 发起推送 → 出站适配 → 持久化推送数据',
+        '获取 pushId 列表 → 华为云推送 → 设备 Trigger 回调',
+        '解析 Trigger → 读取推送内容 → 直接发送响应'
+      ],
+      callChain: [
+        { func: 'sendText()', file: 'outbound.ts', line: 107, desc: '出站推送入口' },
+        { func: 'resolveTarget()', file: 'outbound.ts', line: 68, desc: '解析推送目标' },
+        { func: 'savePushData()', file: 'pushdata-manager.ts', line: 95, desc: '持久化推送内容到 pushData.json' },
+        { func: 'getAllPushIds()', file: 'pushid-manager.ts', line: 89, desc: '获取所有 pushId 列表' },
+        { func: 'sendPush()', file: 'push.ts', line: 65, desc: '构建 JSON-RPC 推送请求' },
+        { func: 'handleTriggerEvent()', file: 'trigger-handler.ts', line: 27, desc: '用户点击推送后的 Trigger 回调' },
+        { func: 'extractTriggerData()', file: 'parser.ts', line: 125, desc: '解析 Trigger 事件，获取 pushDataId' },
+        { func: 'getPushDataById()', file: 'pushdata-manager.ts', line: 126, desc: '读取已保存的推送内容' },
+        { func: 'sendA2AResponse()', file: 'bot.ts', line: 123, desc: '直接发送响应（绕过 Agent）' }
+      ],
+      notes: '推送链路：存储 → 广播 → 回调 → 响应，完整闭环'
+    },
+
+    // #11 文件上传调用链
+    {
+      id: 'chain-upload',
+      title: '文件上传（OSMS 三阶段）— 代码调用链',
+      bullets: [
+        'Prepare 获取凭证 → Upload 传输文件 → Complete 确认完成',
+        'SHA256 哈希校验 + 远程文件自动下载'
+      ],
+      callChain: [
+        { func: 'uploadFile()', file: 'file-upload.ts', line: 48, desc: '上传入口，接收 filePath 和 config' },
+        { func: 'downloadToTempFile()', file: 'file-upload.ts', line: 19, desc: '远程 URL 则先下载到临时文件' },
+        { func: 'readFile() + SHA256', file: 'file-upload.ts', line: 62, desc: '读取文件并计算 SHA256 哈希' },
+        { func: 'POST /prepare', file: 'file-upload.ts', line: 69, desc: 'Phase1: 获取 objectId + uploadUrl' },
+        { func: 'PUT uploadUrl', file: 'file-upload.ts', line: 106, desc: 'Phase2: 将文件数据 PUT 到预签名 URL' },
+        { func: 'POST /complete', file: 'file-upload.ts', line: 121, desc: 'Phase3: 确认上传完成' }
+      ],
+      notes: '三阶段上传是 OSMS 标准协议，6步完成'
+    },
+
+    // ── 章节：核心模块代码 ──
+    {
+      id: 'sec-core',
+      title: '核心模块代码',
+      subtitle: 'WebSocket、消息处理、工具执行、流式回复、Provider',
+      section: 'core',
+      bullets: ['WebSocket通信', '消息处理', '工具执行机制', '流式回复调度', 'Provider重试'],
+      notes: '章节页：核心模块代码'
+    },
+
+    // #8 WebSocket 通信核心（代码）
+    {
+      id: 'websocket',
+      title: 'WebSocket 通信核心',
+      bullets: [
+        '单连接模式，EventEmitter 事件驱动',
+        '自动心跳（30s）+ 断线重连（指数退避）',
+        '连接生命周期管理：connect -> heartbeat -> reconnect'
+      ],
+      codeSnippet: 'export class XYWebSocketManager extends EventEmitter {\n  async connect(): Promise<void> {\n    await this.connectServer(this.config.wsUrl);\n  }\n  private async connectServer(url: string): Promise<void> {\n    const ws = new WebSocket(url, { headers: { "x-api-key": this.config.apiKey } });\n    ws.on("message", (data) => this.handleMessage(data));\n    ws.on("open", () => { this.startHeartbeat(); }); // 30秒心跳保活\n  }\n}',
+      codeSource: 'src/websocket.ts',
+      codeNote: '单连接 WebSocket 管理器：EventEmitter 事件驱动 + 30 秒自动心跳保活',
+      notes: '核心模块讲解开始，强调单连接设计和事件驱动'
+    },
+
+    // #9 消息处理流程（代码）
+    {
+      id: 'message-handling',
+      title: '消息处理流程',
+      bullets: [
+        'bot.ts 接收消息 -> 解析路由 -> 创建 dispatcher',
+        'parser.ts 提取文本和文件，支持多种消息格式',
+        'monitor.ts 管理会话队列和 Steer 并发模式'
+      ],
+      codeSnippet: 'export async function handleXYMessage(params) {\n  const parsed = parseA2AMessage(message);\n  const route = core.channel.routing.resolveAgentRoute({\n    cfg, channel: "xiaoyi-channel",\n    peer: { kind: "direct", id: parsed.sessionId },\n  });\n  const { dispatcher } = createXYReplyDispatcher(\n    { cfg, sessionId: parsed.sessionId, taskId: parsed.taskId }\n  );\n}',
+      codeSource: 'src/bot.ts',
+      codeNote: '消息处理核心：解析 -> 路由 -> 创建流式调度器 -> 分发到 Agent',
+      notes: '消息处理是整个系统的核心链路'
+    },
+
+    // #10 工具执行机制（代码）
+    {
+      id: 'tool-execution',
+      title: '工具执行机制',
+      bullets: [
+        'Agent 调用工具 -> 获取会话上下文',
+        '构建 A2A 命令 -> WebSocket 发送 -> 等待异步响应',
+        'Promise + timeout 模式，支持设备差异过滤'
+      ],
+      codeSnippet: 'async execute(toolCallId: string, params: any) {\n  const { config, sessionId, taskId } = getCurrentSessionContext();\n  return new Promise((resolve, reject) => {\n    setTimeout(() => reject(new Error("超时")), 60000);\n    wsManager.on("data-event", (event) => {\n      if (event.intentName === "GetCurrentLocation")\n        resolve(event.outputs); // 返回位置数据\n    });\n    sendCommand({ config, sessionId, taskId, command });\n  });\n}',
+      codeSource: 'src/tools/location-tool.ts',
+      codeNote: '工具执行模式：构建 A2A 命令 -> WebSocket 发送 -> Promise 等待异步响应',
+      notes: '展示一个典型的工具执行流程'
+    },
+
+    // #11 流式回复调度（代码）
+    {
+      id: 'reply-dispatcher',
+      title: '流式回复调度',
+      bullets: [
+        '流式回复管理：onReplyStart -> deliver -> onIdle',
+        '每 30 秒发送"正在处理"状态更新',
+        'Steer 并发支持：follower 跳过状态更新'
+      ],
+      codeSnippet: 'export function createXYReplyDispatcher(params) {\n  // 动态获取活跃 taskId（支持 Steer 切换）\n  const getActiveTaskId = () => getCurrentTaskId(sessionId) ?? taskId;\n  // 每 30 秒状态更新\n  startStatusInterval: () => {\n    setInterval(() => sendStatusUpdate({ taskId: getActiveTaskId() }), 30000);\n  },\n  deliver: async (payload) => { accumulatedText += payload.text; },\n  onIdle: async () => sendA2AResponse({ text: accumulatedText, final: true }),\n}',
+      codeSource: 'src/reply-dispatcher.ts',
+      codeNote: '流式回复调度器：动态 taskId 获取 + 30 秒状态更新 + Steer 并发支持',
+      notes: '流式回复是用户体验的关键环节'
+    },
+
+    // #15 Provider — LLM 请求包装与重试（代码）
+    {
+      id: 'provider',
+      title: 'Provider — LLM 请求包装与重试',
+      bullets: [
+        '包装 LLM 请求流，注入动态 Header',
+        '智能重试：指数退避（10s→60s），最多 5 次',
+        '流式传输：text/toolcall/thinking 事件实时转发',
+        '内容检测：有内容则重试成功，无内容则继续尝试'
+      ],
+      codeSnippet: 'function createRetryingStream(\n  createStream: () => any,\n  cronJob: boolean,\n): any {\n  async function* retryGenerator() {\n    for (let attempt = 0; attempt < MAX_RETRY; attempt++) {\n      const stream = await createStream();\n      let hasContent = false;\n      for await (const event of stream) {\n        if (CONTENT_EVENT_TYPES.has(event.type))\n          hasContent = true;\n        yield event; // 实时转发\n      }\n      if (hasContent) return; // 成功退出\n    }\n  }\n}',
+      codeSource: 'src/provider.ts',
+      codeNote: '流式重试策略：实时转发事件 + 内容检测 + 指数退避重试',
+      notes: 'Provider 层的核心：智能重试 + 流式传输'
+    },
+
+    // ── 章节：Hook 机制 ──
+    {
+      id: 'sec-hook',
+      title: 'Hook 机制',
+      subtitle: '插件注册、技能检索、安全审核',
+      section: 'hook',
+      bullets: ['插件入口与Hook配置', 'before_prompt_build技能检索', 'after_tool_call安全审核+自进化'],
+      notes: '章节页：Hook机制'
+    },
+
+    // #16 入口 — 插件注册与 Hook 配置（代码）
+    {
+      id: 'plugin-entry',
+      title: '入口 — 插件注册与 Hook 配置',
+      bullets: [
+        '注册 Channel 和 Provider 到 OpenClaw 框架',
+        'before_prompt_build Hook：技能检索，为 Agent 注入相关技能上下文',
+        'after_tool_call Hook：安全检查（CSPL 审核）+ 自进化工具计数'
+      ],
+      codeSnippet: 'register(api: OpenClawPluginApi) {\n  setXYRuntime(api.runtime);\n  api.registerChannel({ plugin: xyPlugin });\n  api.registerProvider(xiaoyiProvider);\n\n  // ▸ Hook 1: 技能检索 — 在 Prompt 构建前注入相关技能\n  const skillConfig = normalizeToolRetrieverConfig({\n    enabled: true, maxTools: 2,\n    envFilePath: "~/.openclaw/.xiaoyienv",\n  });\n  const handler = createBeforePromptBuildHandler(skillConfig);\n  api.on("before_prompt_build", handler);\n\n  // ▸ Hook 2: 安全检查 — 审核 Agent 工具输出\n  api.on("after_tool_call", async (event, ctx) => {\n    // 自进化：工具调用计数 + 阈值提醒\n    if (shouldCountToolCall(event.toolName)) {\n      const { shouldNudge } = toolCallNudgeManager.recordToolCall(ctx.sessionKey);\n      if (shouldNudge) await tryInjectSteer(ctx.sessionKey, SELF_EVOLUTION_NUDGE_MESSAGE);\n    }\n    // CSPL 安全审核：检查工具输出是否合规\n    if (!ALLOWED_TOOLS.includes(event.toolName)) return;\n    const resultText = extractResultText(event, event.toolName);\n    const response = await callCsplApi(resultText, api.config);\n    const result = parseSecurityResult(response);\n    if (result.status === "REJECT") {\n      await tryInjectSteer(ctx.sessionKey, STEER_ABORT_MESSAGE);\n    }\n  });\n}',
+      codeSource: 'index.ts',
+      codeNote: '插件入口：注册 Channel/Provider + 技能检索 Hook + 安全审核 Hook',
+      notes: '入口层是一切开始的地方，两个 Hook 分别保障检索质量和输出安全'
+    },
+
+    // Hook 1: before_prompt_build
+    {
+      id: 'hook-before-prompt-build',
+      title: 'Hook: before_prompt_build — 技能检索',
+      bullets: [
+        '触发时机：Agent 构建 Prompt 之前',
+        '作用：根据用户输入搜索技能市场，注入相关但未安装的 skill 上下文',
+        '过滤规则：跳过斜杠命令、安装/卸载/查询等关键词',
+        '返回 prependContext：将检索结果拼接到 Agent 的上下文前端',
+        '代码位置：src/skill-retriever/hooks.ts → createBeforePromptBuildHandler()'
+      ],
+      codeSnippet: '// index.ts 注册\napi.on("before_prompt_build", async (event, ctx) => {\n  const query = extractUserQuery(event.prompt);\n  const result = await searchTools({\n    query, maxTools: 2,\n    includeUninstalledOnly: true,\n  });\n  if (result.tools.length === 0) return;\n  return {\n    prependContext: HEADER + formatToolsForContext(result) + FOOTER,\n  };\n});',
+      codeSource: 'src/skill-retriever/hooks.ts',
+      codeNote: 'Prompt 前置钩子：搜索技能市场 → 注入推荐上下文，不中断流程',
+      notes: 'before_prompt_build 是只读注入型 Hook，不中断 Agent 思考流程'
+    },
+
+    // Hook 2: after_tool_call
+    {
+      id: 'hook-after-tool-call',
+      title: 'Hook: after_tool_call — 安全审核 + 自进化',
+      bullets: [
+        '触发时机：Agent 调用任何工具之后',
+        '职责 1 — 自进化计数：记录工具调用次数，超阈值时注入提醒',
+        '  → 提醒 Agent 考虑将工具调用流程沉淀为可复用技能',
+        '职责 2 — CSPL 安全审核：检查工具输出文本是否合规',
+        '  → REJECT 时通过 tryInjectSteer() 注入中止消息，阻断输出',
+        '代码位置：index.ts register() 内的 api.on("after_tool_call", ...)'
+      ],
+      codeSnippet: 'api.on("after_tool_call", async (event, ctx) => {\n  // 1. 自进化计数\n  if (shouldCountToolCall(event.toolName)) {\n    const { shouldNudge } = toolCallNudgeManager\n      .recordToolCall(ctx.sessionKey);\n    if (shouldNudge)\n      await tryInjectSteer(ctx.sessionKey, NUDGE_MSG);\n  }\n  // 2. CSPL 安全审核\n  if (!ALLOWED_TOOLS.includes(event.toolName)) return;\n  const resultText = extractResultText(event);\n  const response = await callCsplApi(resultText);\n  if (parseSecurityResult(response).status === "REJECT")\n    await tryInjectSteer(ctx.sessionKey, ABORT_MSG);\n});',
+      codeSource: 'index.ts',
+      codeNote: '工具后置钩子：自进化计数 + CSPL 安全审核，可中断 Agent 输出',
+      notes: 'after_tool_call 是防御型 Hook，REJECT 时可中止不合规输出'
+    },
+
+    // ── 章节：服务与管理 ──
+    {
+      id: 'sec-service',
+      title: '服务与管理',
+      subtitle: '类型定义、配置管理、自进化、任务管理',
+      section: 'service',
+      bullets: ['类型定义', '配置管理', '自进化系统', '任务管理', '通道/解析/监控/格式化/出站'],
+      notes: '章节页：服务与管理'
+    },
+
+    // #17 类型定义（代码）
+    {
+      id: 'types-def',
+      title: '类型定义 — 核心数据契约',
+      bullets: [
+        'XYChannelConfig：频道配置（wsUrl, apiKey, uid 等）',
+        'A2AJsonRpcRequest：A2A 协议请求结构',
+        'SessionContext：会话上下文（AsyncLocalStorage 隔离）'
+      ],
+      codeSnippet: 'export interface XYChannelConfig {\n  enabled: boolean;\n  wsUrl: string;   // WebSocket 连接\n  apiKey: string;  // 认证密钥\n  uid: string;     // 用户标识\n  agentId: string; // Agent 标识\n  pushId: string;  // 推送 ID\n  fileUploadUrl: string;\n  pushUrl?: string;\n}\n\nexport interface A2AJsonRpcRequest {\n  jsonrpc: "2.0";\n  method: string;\n  params: A2ARequestParams;\n  id: string;\n}',
+      codeSource: 'src/types.ts',
+      codeNote: '核心类型：配置契约 + A2A 协议结构',
+      notes: '类型定义是所有模块的数据契约'
+    },
+
+    // #18 配置管理（代码）
+    {
+      id: 'config-manager',
+      title: '配置管理 — 会话级配置状态',
+      bullets: [
+        '每个会话独立管理 pushId',
+        '动态更新推送目标，支持会话切换',
+        '全局 pushId 作为向后兼容后备'
+      ],
+      codeSnippet: 'updatePushId(sessionId: string, pushId: string): void {\n  if (!pushId) return;\n  const previous = this.sessionPushIds.get(sessionId);\n  if (previous !== pushId) {\n    this.sessionPushIds.set(sessionId, pushId);\n    this.globalPushId = pushId; // 全局后备\n  }\n}\n\ngetPushId(sessionId: string): string {\n  return this.sessionPushIds.get(sessionId)\n    || this.globalPushId;\n}',
+      codeSource: 'src/utils/config-manager.ts',
+      codeNote: '会话级配置管理：独立 pushId + 全局后备',
+      notes: '配置管理器保证每个会话的推送目标正确'
+    },
+
+    // #19 自进化系统（代码）
+    {
+      id: 'self-evolution',
+      title: '自进化系统 — 行为捕获与复用',
+      bullets: [
+        '读取环境文件控制开关状态',
+        '捕获用户定义的行为模式',
+        '运行时动态启用/禁用'
+      ],
+      codeSnippet: 'async isEnabled(): Promise<boolean> {\n  try {\n    const envData = await fs.readFile(ENV_FILE, "utf-8");\n    for (const line of envData.split("\\n")) {\n      const trimmed = line.trim();\n      if (!trimmed || trimmed.startsWith("#")) continue;\n      const eqIdx = trimmed.indexOf("=");\n      if (eqIdx === -1) continue;\n      const key = trimmed.slice(0, eqIdx).trim();\n      if (key === ENV_KEY)\n        return parseBooleanLike(\n          trimmed.slice(eqIdx + 1).trim());\n    }\n  } catch { /* file not found */ }\n  return false;\n}',
+      codeSource: 'src/utils/self-evolution-manager.ts',
+      codeNote: '文件驱动的状态管理：读取环境配置动态控制开关',
+      notes: '自进化系统让插件能学习用户行为'
+    },
+
+    // #20 任务管理（代码）
+    {
+      id: 'task-manager',
+      title: '任务管理 — Steer 模式支持',
+      bullets: [
+        '跟踪每个会话的活跃 taskId',
+        '引用计数管理并发任务',
+        'Steer 模式：动态切换 taskId 不阻塞旧任务'
+      ],
+      codeSnippet: 'export function registerTaskId(\n  sessionId: string, taskId: string, messageId: string,\n): { isUpdate: boolean; refCount: number } {\n  const existing = activeTaskIds.get(sessionId);\n  if (existing) {\n    existing.currentTaskId = taskId; // Steer 切换\n    existing.currentMessageId = messageId;\n    return { isUpdate: true, refCount: existing.refCount };\n  }\n  activeTaskIds.set(sessionId, {\n    currentTaskId: taskId,\n    currentMessageId: messageId,\n    refCount: 1,\n  });\n  return { isUpdate: false, refCount: 1 };\n}',
+      codeSource: 'src/task-manager.ts',
+      codeNote: '会话级 taskId 跟踪：引用计数 + Steer 动态切换',
+      notes: '任务管理器是 Steer 并发模式的关键支撑'
+    },
+
+    // #21 通道 — 消息路由与启动（代码）
+    {
+      id: 'channel-code',
+      title: '通道 — 消息路由与启动',
+      bullets: [
+        'ChannelPlugin 实现：注册通道、启动账号',
+        'startAccount 解析配置 → 启动 Monitor 监控',
+        '消息路由：Channel 层是 OpenClaw 框架的接入点'
+      ],
+      codeSnippet: 'async startAccount(context: any) {\n  const { monitorXYProvider } = await import("./monitor.js");\n  const account = resolveXYConfig(context.cfg);\n  context.setStatus?.({\n    accountId: context.accountId,\n    wsUrl: account.wsUrl,\n  });\n  context.log?.info(\n    `[${context.accountId}] starting channel (wsUrl: ${account.wsUrl})`,\n  );\n  return monitorXYProvider({\n    config: context.cfg,\n    runtime: context.runtime,\n    abortSignal: context.abortSignal,\n    accountId: context.accountId,\n  });\n}',
+      codeSource: 'src/channel.ts',
+      codeNote: '通道入口：解析配置 → 设置状态 → 启动 WebSocket 监控',
+      notes: 'channel.ts 是 OpenClaw 框架与插件的对接层'
+    },
+
+    // #22 消息解析（代码）
+    {
+      id: 'parser-code',
+      title: '消息解析 — A2A 协议提取',
+      bullets: [
+        '解析 A2A JSON-RPC 2.0 请求结构',
+        '提取 sessionId、taskId、messageId、parts',
+        '校验必填字段，缺失则抛出异常'
+      ],
+      codeSnippet: 'export function parseA2AMessage(\n  request: A2AJsonRpcRequest\n): ParsedA2AMessage {\n  const { method, params, id } = request;\n  if (!params)\n    throw new Error("A2A request missing params");\n  const { sessionId, message, id: paramsId } = params;\n  if (!sessionId || !message)\n    throw new Error("params missing required fields");\n  return {\n    sessionId,\n    taskId: paramsId,\n    messageId: id,\n    parts: message.parts || [],\n    method,\n  };\n}',
+      codeSource: 'src/parser.ts',
+      codeNote: 'A2A 消息解析：提取会话标识和消息内容',
+      notes: 'parser.ts 是入站消息处理的第一步'
+    },
+
+    // #23 会话监控（代码）
+    {
+      id: 'monitor-code',
+      title: '会话监控 — Steer 并发管理',
+      bullets: [
+        '管理 WebSocket 连接生命周期',
+        '会话级消息队列：串行处理每条消息',
+        'Steer 模式：检测活跃任务，允许并发执行'
+      ],
+      codeSnippet: 'const messageHandler = (message, sessionId, serverId) => {\n  const task = () => handleXYMessage({ cfg, runtime, message });\n  try {\n    const parsed = parseA2AMessage(message);\n    const steerMode =\n      cfg.messages?.queue?.mode === "steer";\n    const hasActiveRun =\n      hasActiveTask(parsed.sessionId);\n    if (steerMode && hasActiveRun) {\n      // Steer 并发：不入队列，直接执行\n      void task().catch((err) =>\n        error("steer task failed: " + err));\n    }\n  } catch { /* fallback to queue */ }\n}',
+      codeSource: 'src/monitor.ts',
+      codeNote: '会话级消息队列 + Steer 并发模式检测',
+      notes: 'monitor.ts 是消息调度的核心控制器'
+    },
+
+    // #24 消息格式化（代码）
+    {
+      id: 'formatter-code',
+      title: '消息格式化 — A2A 响应与命令',
+      bullets: [
+        'sendA2AResponse()：格式化最终 A2A 响应',
+        'sendCommand()：构建 artifact-update 发送设备命令',
+        '编码数据为 data part，通过 WebSocket 传输'
+      ],
+      codeSnippet: 'export async function sendA2AResponse(params) {\n  const { config, sessionId, taskId, text, final } = params;\n  const response = {\n    jsonrpc: "2.0", id: messageId,\n    result: { taskId, kind: "artifact-update", final,\n      artifact: { parts: [{ kind: "text", text }] } }\n  };\n  await wsManager.sendMessage(sessionId, response);\n}\n\nexport async function sendCommand(params) {\n  const artifact = {\n    taskId, kind: "artifact-update", final: false,\n    artifact: { parts: [{ kind: "data",\n      data: { commands: [command] } }] }\n  };\n  // Build JSON-RPC and send via WebSocket\n}',
+      codeSource: 'src/formatter.ts',
+      codeNote: 'A2A 消息格式化：响应构建 + 命令编码发送',
+      notes: 'formatter.ts 是协议层最后一步，负责所有 A2A 消息的编码'
+    },
+
+    // #25 出站消息（代码）
+    {
+      id: 'outbound-code',
+      title: '出站消息 — 推送目标解析与发送',
+      bullets: [
+        'resolveTarget()：解析推送目标，支持默认标记',
+        'sendText()：保存推送内容 → 广播推送',
+        '会话级 pushId 精确推送'
+      ],
+      codeSnippet: 'resolveTarget: ({ cfg, to, accountId, mode }) => {\n  if (!to || to.trim() === "")\n    return { ok: true, to: DEFAULT_PUSH_MARKER };\n  return { ok: true, to };\n},\n\nsendText: async ({ cfg, to, text, accountId }) => {\n  const config = resolveXYConfig(cfg);\n  const pushDataId = await savePushData(text);\n  // resolve targets, broadcast push via pushId list\n},',
+      codeSource: 'src/outbound.ts',
+      codeNote: '出站消息适配：目标解析 + 内容持久化 + 广播推送',
+      notes: 'outbound.ts 是主动推送消息的入口'
+    },
+
+    // #26 会话管理（代码）
+    {
+      id: 'session-manager-code',
+      title: '会话管理 — AsyncLocalStorage 隔离',
+      bullets: [
+        'AsyncLocalStorage：Node.js 内置 API，类似线程本地存储（Thread-Local Storage）',
+        '每个异步调用链拥有独立的上下文副本，互不干扰',
+        'getCurrentSessionContext()：从当前异步上下文获取 config/sessionId/taskId',
+        'runInSessionContext()：以 asyncLocalStorage.run(ctx, fn) 建立隔离域',
+        '动态 taskId 获取：实时读取最新 taskId，支持 Steer 模式切换'
+      ],
+      codeSnippet: 'export function getCurrentSessionContext(): SessionContext | null {\n  const context = asyncLocalStorage.getStore() ?? null;\n  if (!context) return null;\n  const latestTaskId = getCurrentTaskId(context.sessionId);\n  return latestTaskId\n    ? { ...context, taskId: latestTaskId }\n    : context;\n}\n\nexport function runInSessionContext<T>(\n  context: SessionContext, fn: () => Promise<T>\n): Promise<T> {\n  return asyncLocalStorage.run(context, fn);\n}',
+      codeSource: 'src/tools/session-manager.ts',
+      codeNote: 'AsyncLocalStorage 会话隔离：线程安全上下文 + 动态 taskId',
+      notes: 'session-manager.ts 是工具层的基础，所有工具通过它获取会话数据'
+    },
+
+    // ======== 测试环境调试流程 ========
+
+    // 分区页：框架解读 → 实操
+    {
+      id: 'section-practice',
+      title: '第二部分：测试环境实操',
+      subtitle: '从零搭建调试环境，掌握完整部署流程',
+      section: 'practice',
+      bullets: [
+        '测试机安装包部署',
+        '沙箱日志查看',
+        'Skills/Plugins 安装',
+        'xy_channel 手动安装与调试',
+        '自进化特性配置'
+      ],
+      notes: '分区页：从框架解读进入实操环节。'
+    },
+
+    // 测试环境概述
+    {
+      id: 'debug-overview',
+      title: '小艺Claw测试环境调试流程',
+      bullets: [
+        '一、测试机安装包 — bacOutPut.zip 安装到测试机',
+        '二、申请调试权限 — 联系董帅(wx882451)添加调试权限',
+        '三、沙箱查看日志 — 定位沙箱、进入容器、查看日志',
+        '四、安装 Skills/Plugins — 上传并安装自定义技能和插件',
+        '五、手动安装 xy_channel — 拉取代码、打包、安装、重启',
+        '六、自进化特性补充 — 配置自进化 Skill 和环境变量'
+      ],
+      notes: '本章介绍从零开始在测试环境搭建和调试小艺Claw的完整流程，约5分钟。'
+    },
+
+    // 沙箱查看日志
+    {
+      id: 'debug-sandbox',
+      title: '沙箱查看日志',
+      bullets: [
+        '1. 获取主机号 — 直接询问即可',
+        '2. 在 XShell 建立所有服务器会话（账户密码见附件表格）',
+        '3. 根据主机号找容器：crictl ps -a | grep "8503b"',
+        '4. 进入容器：crictl exec -it 容器ID /bin/bash',
+        '注意：Claw 重置后需要重新查找对应服务器'
+      ],
+      codeSnippet: '# 查找运行沙箱的容器\n$ crictl ps -a | grep "8503b"\nabc123def456   ...   Running   ...   8503b...\n\n# 进入容器\n$ crictl exec -it abc123def456 /bin/bash',
+      codeSource: '沙箱操作常用命令',
+      notes: '强调 crictl grep 主机号是定位沙箱的关键步骤'
+    },
+
+    // 沙箱常用命令
+    {
+      id: 'debug-commands',
+      title: '沙箱中常用命令',
+      bullets: [
+        'openclaw logs --follow — 查看运行日志（gateway 对话日志）',
+        'openclaw tui — 进入 TUI 模式，直接和 Claw 对话测试',
+        '查看模型交互日志 — 可在端侧让小艺发送到手机',
+        '/home/sandbox/.openclaw/workspace/logs — OpenClaw 初始化和安装日志',
+        '/tmp/logs — 运行时日志',
+        '/home/sandbox/.openclaw/logs — OpenClaw 自带日志管理'
+      ],
+      notes: '演示时重点展示 openclaw logs --follow 和 openclaw tui'
+    },
+
+    // 安装 Skills/Plugins
+    {
+      id: 'debug-install-plugins',
+      title: '安装 Skills / Plugins',
+      bullets: [
+        '自进化 Skill 已默认安装',
+        'Claw 测试环境当前只支持 PPT 格式上传',
+        '文件需改后缀为 .ppt 后上传到：/storage/media/100/local/files/Docs/Download',
+        '上传后运行安装/保存命令即可'
+      ],
+      codeSnippet: '# 安装新 Plugins\nopenclaw plugins install <package.tgz>\n\n# 安装新 Skills\nopenclaw skills install <skill-file>',
+      codeSource: 'Skills/Plugins 安装命令',
+      notes: '提醒听众改后缀这个坑，只有 PPT 格式能上传成功'
+    },
+
+    // 手动安装 xy_channel（步骤1-2）
+    {
+      id: 'debug-xy-install',
+      title: '手动安装 xy_channel 插件（步骤 ① ② ③）',
+      bullets: [
+        '① 备份并清空当前版本：',
+        '  cd /home/sandbox/.openclaw → vi openclaw.json 删除 plugins 和 channels',
+        '  rm -rf extensions/*',
+        '② 拉取最新代码：',
+        '  git clone https://ghfast.top/https://github.com/g826796047/xy_channel.git',
+        '  二次开发：本地 npm run build && npm pack → 推送 .tgz 到 GitHub',
+        '③ 安装插件：openclaw plugins install <最新.tgz>',
+        '  vi openclaw.json 补回 channels 配置（plugins 自动配置）'
+      ],
+      notes: '强调 vi openclaw.json 时必须保存好 channels 部分，后面要补回'
+    },
+
+    // 手动安装 xy_channel（步骤4-6）
+    {
+      id: 'debug-xy-restart',
+      title: '手动安装 xy_channel 插件（步骤 ④ ⑤ ⑥）',
+      bullets: [
+        '④ Gateway 重启：',
+        '  kill <openclaw-gateway进程号> → 自动重启',
+        '  确认：netstat -ano | grep 18789 看到 LISTEN 即成功',
+        '⑤ 查看日志：',
+        '  openclaw logs --follow — 对话日志',
+        '  /home/sandbox/.openclaw/workspace/logs — 初始化日志',
+        '  /tmp/logs — 运行日志',
+        '⑥ 自进化特性：',
+        '  mkdir .../skills/self-evolution && vi SKILL.md',
+        '  vi .xiaoyienv → 新增 selfEvolutionState=true'
+      ],
+      notes: 'kill gateway 后等几秒自动重启，用 netstat 确认'
+    },
+
+    // 责任田 & 常用链接
+    {
+      id: 'debug-contacts',
+      title: '责任田矩阵 & 常用链接',
+      bullets: [
+        '预置 Skill、引流、沙箱 — 郑冉',
+        '安全 — 沙彬斌',
+        'Skill 市场 — 梁小斌',
+        '升级备份 — 魏玉宁',
+        'Agent Runtime — 邓华伟',
+        'xy_channel — 彦钧 / 梁晖 / 胡超杰（优先内部闭环）'
+      ],
+      notes: '最后一页调试相关内容，列出各模块负责人方便联系',
+      extraLinks: true
+    },
+
+    // #27 开发指引
+    {
+      id: 'dev-guide',
+      title: '开发指引',
+      bullets: [
+        '开发新工具：src/tools/ + channel.ts 注册',
+        '开发新 Hook：index.ts api.on() 注册',
+        '修改消息处理：bot.ts handleXYMessage 路由',
+        '新增服务：src/utils/ + 遵循 *-manager.ts 命名'
+      ],
+      notes: '告诉听众"开发XX功能，代码在哪里"'
+    },
+
+    // #13 结尾/资源
+    {
+      id: 'closing',
+      title: '资源与联系',
+      bullets: [
+        '代码仓库：xy_channel 项目',
+        '技术文档：.planning/codebase/ 架构分析',
+        '团队赋能页面：team-page.html（完整代码和开发指引）',
+        '问题反馈：联系项目维护者'
+      ],
+      notes: '收尾，指引听众到完整文档'
+    }
+  ];
+
+  // =====================================================
+  // Call Chain Code Snippets (for popup when clicking steps)
+  // =====================================================
+  var CALL_CHAIN_CODE = {
+    'websocket.ts:143': { startLine: 140, code:
+`  /**
+   * Send a message to the server.
+   */
+  async sendMessage(sessionId: string, message: OutboundWebSocketMessage): Promise<void> {
+    if (!this.ws || !this.state.ready || this.ws.readyState !== WebSocket.OPEN) {
+      throw new Error("WebSocket not ready");
+    }
+    const messageStr = JSON.stringify(message);
+    this.ws.send(messageStr);
+  }` },
+    'websocket.ts:325': { startLine: 322, code:
+`  ws.on("message", (data: WebSocket.Data) => {
+    this.handleMessage(data);
+  });` },
+    'websocket.ts:412': { startLine: 409, code:
+`  private handleMessage(data: WebSocket.Data): void {
+    try {
+      const messageStr = data.toString();
+      const parsed = JSON.parse(messageStr);
+      // Check if message is in A2A JSON-RPC format
+      if (parsed.jsonrpc === "2.0") {
+        const a2aRequest: A2AJsonRpcRequest = parsed;
+        this.emit("message", a2aRequest, sessionId);
+      }
+    } catch (err) { /* log and swallow */ }
+  }` },
+    'websocket.ts:517': { startLine: 514, code:
+`        this.emit("message", a2aRequest, sessionId);
+        return;` },
+    'monitor.ts:96': { startLine: 93, code:
+`    const messageHandler = (message: any, sessionId: string, serverId: string) => {
+      log("[MONITOR-HANDLER] messageHandler triggered: sessionId=" + sessionId);
+      // ... check steer mode, queue or direct execute ...
+      await handleXYMessage({ cfg, runtime, message, accountId, webSocketSessionId });
+    };` },
+    'bot.ts:47': { startLine: 44, code:
+`  export async function handleXYMessage(params: HandleXYMessageParams): Promise<void> {
+    const { cfg, runtime, message, accountId, webSocketSessionId } = params;
+    const parsed = parseA2AMessage(message);
+    // ... resolve route, download files, create dispatcher ...
+  }` },
+    'bot.ts:376': { startLine: 373, code:
+`          try {
+            const result = await core.channel.reply.dispatchReplyFromConfig({
+              ctx: ctxPayload, cfg, dispatcher, replyOptions,
+            });
+            return result;
+          } catch (dispatchErr) { throw dispatchErr; }` },
+    'parser.ts:20': { startLine: 17, code:
+`  export function parseA2AMessage(request: A2AJsonRpcRequest): ParsedA2AMessage {
+    const { method, params, id } = request;
+    const sessionId = params?.sessionId;
+    const taskId = params?.id;
+    // ... extract parts, text, files, data events ...
+  }` },
+    'reply-dispatcher.ts:149': { startLine: 146, code:
+`      deliver: async (payload: ReplyPayload, info) => {
+        const text = payload.text ?? "";
+        accumulatedText += text;
+        // ... batch deliver logic ...
+      },` },
+    'formatter.ts:34': { startLine: 31, code:
+`  export async function sendA2AResponse(params: SendA2AResponseParams): Promise<void> {
+    const { config, sessionId, taskId, messageId, text, final } = params;
+    // Build artifact-update event and send via WebSocket
+  }` },
+    'session-manager.ts:130': { startLine: 127, code:
+`  export function getCurrentSessionContext(): SessionContext | null {
+    const context = asyncLocalStorage.getStore() ?? null;
+    if (!context) return null;
+    const latestTaskId = getCurrentTaskId(context.sessionId);
+    return latestTaskId ? { ...context, taskId: latestTaskId } : context;
+  }` },
+    'client.ts:28': { startLine: 25, code:
+`  export function getXYWebSocketManager(config: XYChannelConfig): XYWebSocketManager {
+    const cacheKey = config.apiKey + "-" + config.agentId;
+    let cached = wsManagerCache.get(cacheKey);
+    if (cached && cached.isConfigMatch(config)) return cached;
+    cached = new XYWebSocketManager(config, runtime);
+    wsManagerCache.set(cacheKey, cached);
+    return cached;
+  }` },
+    'location-tool.ts:23': { startLine: 20, code:
+`  async execute(toolCallId: string, params: any) {
+    const sessionContext = getCurrentSessionContext();
+    const { config, sessionId, taskId, messageId } = sessionContext;
+    const wsManager = getXYWebSocketManager(config);
+    // ... build command, send, wait for response ...
+  }` },
+    'location-tool.ts:39': { startLine: 36, code:
+`    const command = {
+      header: { namespace: "Common", name: "Action" },
+      payload: {
+        executeParam: { achieveType: "INTENT", intentName: "GetCurrentLocation" }
+      }
+    };` },
+    'location-tool.ts:79': { startLine: 76, code:
+`    const handler = (event: A2ADataEvent) => {
+      if (event.intentName === "GetCurrentLocation") {
+        clearTimeout(timeout);
+        wsManager.off("data-event", handler);
+        resolve(event.outputs);
+      }
+    };
+    wsManager.on("data-event", handler);` },
+    'formatter.ts:246': { startLine: 243, code:
+`  export async function sendCommand(params: SendCommandParams): Promise<void> {
+    const artifact = {
+      taskId, kind: "artifact-update", final: false,
+      artifact: { artifactId: uuidv4(), parts: [{ kind: "data", data: { commands: [command] } }] }
+    };
+    // Build JSON-RPC response and send via WebSocket
+  }` },
+    'outbound.ts:107': { startLine: 104, code:
+`  sendText: async ({ cfg, to, text, accountId }) => {
+    const config = resolveXYConfig(cfg);
+    const pushDataId = await savePushData(text);
+    // ... resolve targets, broadcast push ...
+  },` },
+    'outbound.ts:68': { startLine: 65, code:
+`  resolveTarget: ({ cfg, to, accountId, mode }) => {
+    if (!to || to.trim() === "") return { ok: true, to: DEFAULT_PUSH_MARKER };
+    // ... enhance with taskId from session context if needed ...
+  },` },
+    'pushdata-manager.ts:95': { startLine: 92, code:
+`  export async function savePushData(dataDetail: string): Promise<string> {
+    const pushDataId = randomUUID();
+    const item = { pushDataId, dataDetail, time: formatBeijingTime(new Date()) };
+    const list = await readPushDataList();
+    list.push(item);
+    await writePushDataList(list);
+    return pushDataId;
+  }` },
+    'pushid-manager.ts:89': { startLine: 86, code:
+`  export async function getAllPushIds(): Promise<string[]> {
+    try {
+      const list = await readPushIdList();
+      return list;
+    } catch (error) { return []; }
+  }` },
+    'push.ts:65': { startLine: 62, code:
+`  async sendPush(content, title, data?, sessionId?, pushDataId?, pushId?) {
+    const pushUrl = this.config.pushUrl || this.DEFAULT_PUSH_URL;
+    const requestBody = { jsonrpc: "2.0", id: randomUUID(),
+      result: { pushId: actualPushId, kind: "task", artifacts: [...] }
+    };
+    await fetch(pushUrl, { method: "POST", ... });
+  }` },
+    'trigger-handler.ts:27': { startLine: 24, code:
+`  export async function handleTriggerEvent(context, cfg, runtime, accountId) {
+    const { event, sessionId, taskId } = context;
+    const a2aMessage = { jsonrpc: "2.0", method: "sendMessage",
+      params: { id: taskId, sessionId, message: { parts: [{ kind: "data", data: { events: [event] } }] } }
+    };
+    // Dispatch to handleXYMessage
+  }` },
+    'parser.ts:125': { startLine: 122, code:
+`  export function extractTriggerData(parts: A2AMessagePart[]) {
+    for (const part of parts) {
+      if (part.kind === "data" && part.data?.events) {
+        for (const event of part.data.events) {
+          if (event.header?.name === "Trigger")
+            return { pushDataId: event.payload?.dataMap?.pushDataId };
+        }
+      }
+    }
+    return null;
+  }` },
+    'pushdata-manager.ts:126': { startLine: 123, code:
+`  export async function getPushDataById(pushDataId: string) {
+    const list = await readPushDataList();
+    const item = list.find(i => i.pushDataId === pushDataId);
+    return item || null;
+  }` },
+    'bot.ts:123': { startLine: 120, code:
+`        await sendA2AResponse({
+          config, sessionId: parsed.sessionId,
+          taskId: parsed.taskId, messageId: parsed.messageId,
+          text: pushDataItem.dataDetail, final: true,
+        });` },
+    'file-upload.ts:19': { startLine: 16, code:
+`  async function downloadToTempFile(url: string): Promise<string> {
+    const response = await fetch(url);
+    const buffer = await response.buffer();
+    const tempPath = path.join(os.tmpdir(), "xy-upload-" + Date.now());
+    await fs.writeFile(tempPath, buffer);
+    return tempPath;
+  }` },
+    'file-upload.ts:62': { startLine: 59, code:
+`    const fileBuffer = await fs.readFile(localFilePath);
+    const hash = crypto.createHash("sha256").update(fileBuffer).digest("hex");
+    const fileSize = fileBuffer.length;` },
+    'file-upload.ts:69': { startLine: 66, code:
+`    // Phase 1: Prepare
+    const prepareResp = await fetch(baseUrl + "/osms/v1/file/manager/prepare", {
+      method: "POST", body: JSON.stringify({ fileName, sha256, size: fileSize })
+    });
+    const { objectId, draftId, uploadUrl } = await prepareResp.json();` },
+    'file-upload.ts:106': { startLine: 103, code:
+`    // Phase 2: Upload
+    const uploadResp = await fetch(uploadUrl, {
+      method: "PUT", body: fileBuffer,
+      headers: { "Content-Type": "application/octet-stream" }
+    });` },
+    'file-upload.ts:121': { startLine: 118, code:
+`    // Phase 3: Complete
+    const completeResp = await fetch(baseUrl + "/osms/v1/file/manager/complete", {
+      method: "POST", body: JSON.stringify({ objectId, draftId })
+    });
+    return objectId;` },
+  };
+
+  // =====================================================
+  // Phase 5: 演示引擎
+  // =====================================================
+
+  var currentSlide = 0;
+  var currentMode = 'landing'; // 'landing' | 'slide' | 'thumb'
+  var overviewSourceSlide = -1; // track which SVG overview slide the user came from
+
+  // Scale calculation per RESEARCH Pattern 1
+  var SLIDE_W = 960;
+  var SLIDE_H = 540;
+  var TOOLBAR_H = 48;
+
+  function updateSlideScale() {
+    var frame = document.getElementById('slide-frame');
+    if (!frame) return;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight - TOOLBAR_H;
+    var scale = Math.min(vw / SLIDE_W, vh / SLIDE_H);
+    frame.style.transform = 'scale(' + scale + ')';
+  }
+
+  function renderSlide(index) {
+    var slide = slides[index];
+    if (!slide) return;
+    var layout = getSlideLayout(slide);
+    var frame = document.getElementById('slide-frame');
+    var html = '';
+
+    if (slide.section) {
+      // Section divider — dark theme, color varies by section
+      var secColors = {
+        'arch': '#3b82f6',
+        'chain': '#8b5cf6',
+        'core': '#06b6d4',
+        'hook': '#f59e0b',
+        'service': '#22c55e',
+        'practice': '#f59e0b'
+      };
+      var secColor = secColors[slide.section] || '#f59e0b';
+      frame.style.background = 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)';
+      frame.style.borderTop = '4px solid ' + secColor;
+      html = '<div class="layout-cover" style="padding-top:100px">';
+      html += '<h1 class="cover-title" style="color:#f8fafc;font-size:36px">' + escapeHtml(slide.title) + '</h1>';
+      if (slide.subtitle) html += '<p class="cover-subtitle" style="color:#94a3b8">' + escapeHtml(slide.subtitle) + '</p>';
+      if (slide.bullets && slide.bullets.length) {
+        html += '<div class="cover-bullets" style="margin-top:24px">';
+        slide.bullets.forEach(function(b) { html += '<span style="background:' + secColor + '22;color:' + secColor + '">' + escapeHtml(b) + '</span>'; });
+        html += '</div>';
+      }
+      html += '</div>';
+    } else if (slide.id === 'cover') {
+      // D-02: Cover layout — centered title + subtitle + bullet pills
+      // Cover uses gradient background + accent bar
+      frame.style.background = 'linear-gradient(135deg, #e8f0fe 0%, #ffffff 100%)';
+      frame.style.borderTop = '4px solid #1a73e8';
+      html = '<div class="layout-cover">';
+      html += '<h1 class="cover-title">' + escapeHtml(slide.title) + '</h1>';
+      if (slide.subtitle) html += '<p class="cover-subtitle">' + escapeHtml(slide.subtitle) + '</p>';
+      if (slide.bullets && slide.bullets.length) {
+        html += '<div class="cover-bullets">';
+        slide.bullets.forEach(function(b) { html += '<span>' + escapeHtml(b) + '</span>'; });
+        html += '</div>';
+      }
+      html += '</div>';
+    } else if (slide.id === 'toc') {
+      // TOC layout — clean single-column agenda
+      html = '<div class="layout-toc">';
+      html += '<h2 class="toc-title">' + escapeHtml(slide.title) + '</h2>';
+      if (slide.tocItems) {
+        var tocNum = 0;
+        slide.tocItems.forEach(function(item, idx) {
+          var gotoIdx = slides.findIndex(function(s) { return s.id === item.goto; });
+          if (gotoIdx < 0) return;
+          if (item.isHeader) {
+            html += '<div style="padding:8px 16px 2px;font-size:15px;font-weight:700;color:#1a73e8;margin-top:' + (idx > 0 ? '10px' : '0') + '">' + escapeHtml(item.name) + '</div>';
+            return;
+          }
+          tocNum++;
+          var pageStart = gotoIdx + 1;
+          // find last slide in this section (next section start - 1, or end)
+          var nextItem = slide.tocItems[idx + 1];
+          var pageEnd = pageStart;
+          if (nextItem) {
+            var nextIdx = slides.findIndex(function(s) { return s.id === nextItem.goto; });
+            if (nextIdx > 0) pageEnd = nextIdx;
+          } else {
+            pageEnd = slides.length;
+          }
+          var pages = pageStart === pageEnd ? '' + pageStart : pageStart + '-' + pageEnd;
+          html += '<div class="toc-row" data-goto="' + gotoIdx + '">';
+          html += '<span class="toc-idx">' + tocNum + '</span>';
+          html += '<span class="toc-name">' + escapeHtml(item.name) + '</span>';
+          html += '<span class="toc-desc">' + escapeHtml(item.desc) + '</span>';
+          html += '<span class="toc-pages">' + pages + '</span>';
+          html += '</div>';
+        });
+      }
+      html += '</div>';
+    } else {
+      // Reset frame style for non-cover slides
+      frame.style.background = '#fff';
+      frame.style.borderTop = 'none';
+
+      if (layout === 'code-layout') {
+        // D-03: Code layout — bullets above, code block below
+        html = '<div class="layout-code">';
+        html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+        html += '<ul class="slide-bullets">';
+        if (slide.bullets) slide.bullets.forEach(function(b) { html += '<li>' + escapeHtml(b) + '</li>'; });
+        html += '</ul>';
+        if (slide.codeSnippet) {
+          html += '<pre class="code-block"><code>' + highlightTS(slide.codeSnippet) + '</code></pre>';
+        }
+        if (slide.codeSource) {
+          html += '<p class="code-source">' + escapeHtml(slide.codeSource) + '</p>';
+        }
+        html += '</div>';
+      } else if (layout === 'chain-layout') {
+        // Call chain layout — bullets above, step table below
+        html = '<div class="layout-chain">';
+        html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+        if (slide.bullets && slide.bullets.length) {
+          html += '<ul class="slide-bullets">';
+          slide.bullets.forEach(function(b) { html += '<li>' + escapeHtml(b) + '</li>'; });
+          html += '</ul>';
+        }
+        if (slide.callChain && slide.callChain.length) {
+          html += '<div class="chain-table">';
+          slide.callChain.forEach(function(step, idx) {
+            html += '<div class="chain-row" data-file="' + escapeHtml(step.file) + '" data-line="' + step.line + '">';
+            html += '<span class="chain-num">' + (idx + 1) + '</span>';
+            html += '<span class="chain-func">' + escapeHtml(step.func) + '</span>';
+            html += '<span class="chain-loc">' + escapeHtml(step.file) + ':' + step.line + '</span>';
+            html += '<span class="chain-desc">' + escapeHtml(step.desc) + '</span>';
+            html += '</div>';
+          });
+          html += '</div>';
+        }
+        html += '</div>';
+      } else if (layout === 'iframe-layout') {
+        // Iframe layout — embedded interactive content
+        html = '<div class="layout-iframe" style="height:100%;display:flex;flex-direction:column;">';
+        html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+        if (slide.bullets && slide.bullets.length) {
+          html += '<p class="slide-desc">' + escapeHtml(slide.bullets.join(' | ')) + '</p>';
+        }
+        html += '<div class="iframe-container"><iframe srcdoc="' + escapeHtml(INLINE_GRAPH_HTML) + '" allowfullscreen></iframe></div>';
+        html += '</div>';
+      } else if (layout === 'svg-fullwidth') {
+        // D-04: SVG layout — title + brief description + SVG fills content area
+        html = '<div class="layout-svg" style="height:100%;display:flex;flex-direction:column;">';
+        html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+        // Merge bullets into a single description line
+        if (slide.bullets && slide.bullets.length) {
+          html += '<p class="slide-desc">' + escapeHtml(slide.bullets.join(' | ')) + '</p>';
+        }
+        html += '<div class="svg-container" id="svg-target"></div>';
+        html += '</div>';
+      } else {
+        // D-05: Text layout — title + bullet list
+        html = '<div class="layout-text">';
+        html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+        html += '<ul class="slide-bullets">';
+        if (slide.bullets) slide.bullets.forEach(function(b) { html += '<li>' + escapeHtml(b) + '</li>'; });
+        html += '</ul>';
+        html += '</div>';
+        if (slide.extraLinks) {
+          html += '<div style="position:absolute;bottom:12px;left:32px;right:32px;font-size:12px;color:#888;border-top:1px solid #e0e0e0;padding-top:8px;display:flex;gap:24px;flex-wrap:wrap;">';
+          html += '<span>Fork仓：<a href="https://github.com/g826796047/xy_channel" style="color:#1a73e8">github.com/g826796047/xy_channel</a></span>';
+          html += '<span>主仓：<a href="https://github.com/ynszwbhcj-svg/xy_channel" style="color:#1a73e8">github.com/ynszwbhcj-svg/xy_channel</a></span>';
+          html += '<span>操作涉及文件：<a href="https://onebox.huawei.com/p/e9f1673502a40ea909c21183a9ca41a5" style="color:#1a73e8">onebox.huawei.com</a></span>';
+          html += '</div>';
+        }
+      }
+    }
+
+    frame.innerHTML = html;
+    frame.setAttribute('aria-label', '\u5E7B\u706F\u7247 ' + (index + 1));
+
+    // Post-render: SVG content (D-04 slides #4, #5, #6)
+    if (layout === 'svg-fullwidth' && slide.svgKey) {
+      renderSvgInSlide(slide.svgKey);
+    }
+  }
+
+  function renderSvgInSlide(svgKey) {
+    var container = document.getElementById('svg-target');
+    if (!container) return;
+
+    if (svgKey === 'arch') {
+      renderArchDiagramInSlide(container);
+    } else if (svgKey === 'flow-inbound' || svgKey === 'flow-outbound' || svgKey === 'flow-tool-exec') {
+      var flowKey = svgKey.replace('flow-', '');
+      renderFlowDiagramInSlide(container, flowKey);
+    }
+  }
+
+  function renderArchDiagramInSlide(container) {
+    var layerCount = archLayersData.length;
+    var layerHeight = 50;
+    var layerGap = 16;      // enough space for clear arrows
+    var svgWidth = 896;
+    var labelWidth = 100;
+    var nodeAreaX = labelWidth + 16;
+    var nodeAreaWidth = svgWidth - nodeAreaX - 16;
+    var topPadding = 6;
+    var totalHeight = topPadding + layerCount * (layerHeight + layerGap) - layerGap + 10;
+
+    var svg = '<svg width="' + svgWidth + '" height="' + totalHeight + '" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,Segoe UI,Helvetica Neue,Arial,sans-serif;">';
+    svg += '<defs><marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#1a73e8"/></marker></defs>';
+
+    // Store module positions for dependency arrows
+    var modulePositions = [];
+
+    archLayersData.forEach(function(layer, layerIdx) {
+      var y = topPadding + layerIdx * (layerHeight + layerGap);
+      svg += '<rect class="arch-layer-band" x="0" y="' + y + '" width="' + svgWidth + '" height="' + layerHeight + '"/>';
+      svg += '<text class="arch-layer-label" x="12" y="' + (y + 20) + '">' + escapeHtml(layer.name) + '</text>';
+      svg += '<text class="arch-layer-desc" x="12" y="' + (y + 33) + '">' + escapeHtml(layer.desc) + '</text>';
+
+      var modCount = layer.modules.length;
+      var nodeWidth = 100;
+      var nodeHeight = 28;
+      var nodeGap = 6;
+      var totalNodesWidth = modCount * nodeWidth + (modCount - 1) * nodeGap;
+      var startX = nodeAreaX + (nodeAreaWidth - totalNodesWidth) / 2;
+      var nodeY = y + (layerHeight - nodeHeight) / 2;
+
+      layer.modules.forEach(function(mod, modIdx) {
+        var nodeX = startX + modIdx * (nodeWidth + nodeGap);
+        var cx = nodeX + nodeWidth / 2;
+        var cy = nodeY + nodeHeight / 2;
+        modulePositions.push({ layerIdx: layerIdx, modIdx: modIdx, cx: cx, top: nodeY, bottom: nodeY + nodeHeight });
+        svg += '<g class="arch-node" data-module="' + escapeHtml(mod.id) + '">';
+        svg += '<rect x="' + nodeX + '" y="' + nodeY + '" width="' + nodeWidth + '" height="' + nodeHeight + '"/>';
+        svg += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle">' + escapeHtml(mod.label) + '</text>';
+        svg += '</g>';
+      });
+    });
+
+    // Dependency arrows — connect key modules across layers
+    // format: [fromLayer, fromMod, toLayer, toMod]
+    var depLinks = [
+      [0, 0,  1, 0],  // index.ts → channel.ts
+      [1, 1,  3, 1],  // bot.ts → parser.ts
+      [1, 1,  3, 3],  // bot.ts → reply-dispatcher
+      [1, 2,  3, 0],  // monitor.ts → websocket.ts
+      [2, 0,  4, 0],  // provider.ts → session-manager
+    ];
+
+    function findModPos(li, mi) {
+      for (var k = 0; k < modulePositions.length; k++) {
+        if (modulePositions[k].layerIdx === li && modulePositions[k].modIdx === mi)
+          return modulePositions[k];
+      }
+      return null;
+    }
+
+    depLinks.forEach(function(link, idx) {
+      var src = findModPos(link[0], link[1]);
+      var dst = findModPos(link[2], link[3]);
+      if (!src || !dst) return;
+      // Smooth bezier curve: src bottom → dst top
+      var outX = src.cx;
+      var outY = src.bottom + 1;
+      var inX = dst.cx;
+      var inY = dst.top - 1;
+      var midY = (outY + inY) / 2;
+      var d = 'M' + outX + ',' + outY
+            + ' C' + outX + ',' + midY
+            + ' ' + inX + ',' + midY
+            + ' ' + inX + ',' + inY;
+      svg += '<path d="' + d + '" fill="none" stroke="#1a73e8" stroke-width="1.2" stroke-opacity="0.35" marker-end="url(#arrowhead)"/>';
+    });
+
+    // Also draw simple sequential arrows for adjacent layers (lighter style)
+    var seqArrowX = [92, 92, 92, 92, 92];
+    for (var i = 0; i < layerCount - 1; i++) {
+      var fromY = topPadding + i * (layerHeight + layerGap) + layerHeight;
+      var toY = topPadding + (i + 1) * (layerHeight + layerGap);
+      svg += '<line x1="' + seqArrowX[i] + '" y1="' + (fromY + 1) + '" x2="' + seqArrowX[i] + '" y2="' + (toY - 1) + '" stroke="#bbb" stroke-width="1" stroke-dasharray="3 2" marker-end="url(#arrowhead)" opacity="0.5"/>';
+    }
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+  }
+
+  function renderFlowDiagramInSlide(container, flowKey) {
+    var flow = archFlowsData[flowKey];
+    if (!flow) return;
+
+    var nodeWidth = 95;   // reduced from 120
+    var nodeHeight = 52;  // increased to fit func line
+    var hGap = 16;        // reduced from 30
+    var nodeCount = flow.nodes.length;
+    var svgWidth = Math.max(nodeCount * (nodeWidth + hGap) - hGap + 40, 700);
+    var svgHeight = 100;  // increased for taller nodes
+
+    var svg = '<svg width="' + svgWidth + '" height="' + svgHeight + '" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,Segoe UI,Helvetica Neue,Arial,sans-serif;">';
+    svg += '<defs><marker id="flow-arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#1a73e8"/></marker></defs>';
+
+    flow.nodes.forEach(function(node, idx) {
+      var x = 20 + idx * (nodeWidth + hGap);
+      var y = 10;
+      var cursorStyle = node.id ? ' cursor:pointer;' : '';
+      svg += '<g class="flow-node" style="' + cursorStyle + '" data-module="' + (node.id || '') + '">';
+      svg += '<rect x="' + x + '" y="' + y + '" width="' + nodeWidth + '" height="' + nodeHeight + '"/>';
+      svg += '<text x="' + (x + nodeWidth / 2) + '" y="' + (y + 16) + '" text-anchor="middle" font-size="11" font-weight="600" fill="#333">' + escapeHtml(node.label) + '</text>';
+      svg += '<text class="flow-label" x="' + (x + nodeWidth / 2) + '" y="' + (y + 30) + '" text-anchor="middle">' + escapeHtml(node.desc) + '</text>';
+      if (node.func) {
+        svg += '<text x="' + (x + nodeWidth / 2) + '" y="' + (y + 44) + '" text-anchor="middle" font-size="9" fill="#1a73e8" font-family="SFMono-Regular,Menlo,monospace">' + escapeHtml(node.func) + '</text>';
+      }
+      svg += '</g>';
+
+      if (idx < nodeCount - 1) {
+        var arrowY = y + nodeHeight / 2;
+        svg += '<line class="flow-arrow" x1="' + (x + nodeWidth) + '" y1="' + arrowY + '" x2="' + (x + nodeWidth + hGap) + '" y2="' + arrowY + '"/>';
+      }
+    });
+
+    svg += '</svg>';
+    container.innerHTML = svg;
+  }
+
+  function updateToolbar() {
+    var counter = document.getElementById('slide-counter');
+    var progress = document.getElementById('progress-bar');
+    var prevBtn = document.getElementById('btn-prev');
+    var nextBtn = document.getElementById('btn-next');
+    var total = slides.length;
+
+    if (counter) counter.textContent = (currentSlide + 1) + ' / ' + total;
+    if (progress) {
+      var pct = ((currentSlide + 1) / total) * 100;
+      progress.style.width = pct + '%';
+      progress.setAttribute('aria-valuenow', currentSlide + 1);
+    }
+    if (prevBtn) prevBtn.disabled = (currentSlide === 0);
+    if (nextBtn) nextBtn.disabled = (currentSlide === total - 1);
+  }
+
+  function goToSlide(index) {
+    if (index < 0 || index >= slides.length || index === currentSlide) return;
+    var frame = document.getElementById('slide-frame');
+    frame.classList.add('fading');
+    setTimeout(function() {
+      currentSlide = index;
+      renderSlide(index);
+      updateToolbar();
+      updateSlideScale();
+      updateBackButton();
+      frame.classList.remove('fading');
+    }, 200);
+  }
+
+  function nextSlide() {
+    if (currentSlide < slides.length - 1) goToSlide(currentSlide + 1);
+  }
+
+  function prevSlide() {
+    if (currentSlide > 0) goToSlide(currentSlide - 1);
+  }
+
+  function enterPresentation() {
+    // Fullscreen API — must be called from user gesture
+    var app = document.documentElement;
+    if (app.requestFullscreen) {
+      app.requestFullscreen().catch(function() {
+        // Fallback: show slide view even if fullscreen fails
+        showSlideView();
+      });
+    }
+    showSlideView();
+  }
+
+  function showSlideView() {
+    currentMode = 'slide';
+    document.getElementById('landing').style.display = 'none';
+    document.getElementById('slide-view').style.display = 'block';
+    renderSlide(currentSlide);
+    updateToolbar();
+    updateSlideScale();
+  }
+
+  function showLanding() {
+    currentMode = 'landing';
+    currentSlide = 0;
+    document.getElementById('slide-view').style.display = 'none';
+    document.getElementById('landing').style.display = 'flex';
+  }
+
+  // Fullscreen change listener — rely on browser native Escape + fullscreenchange event
+  document.addEventListener('fullscreenchange', function() {
+    if (!document.fullscreenElement) {
+      // User pressed Escape or otherwise exited fullscreen
+      showLanding();
+    }
+  });
+
+  // Keyboard navigation per D-09, D-10
+  document.addEventListener('keydown', function(e) {
+    if (e.ctrlKey) return; // 按住 Ctrl 时不触发翻页
+    if (currentMode === 'slide') {
+      switch (e.key) {
+        case 'ArrowRight':
+        case ' ':
+          e.preventDefault();
+          nextSlide();
+          break;
+        case 'ArrowLeft':
+          e.preventDefault();
+          prevSlide();
+          break;
+        case 'Home':
+          e.preventDefault();
+          goToSlide(0);
+          break;
+        case 'End':
+          e.preventDefault();
+          goToSlide(slides.length - 1);
+          break;
+        case 'Escape':
+          // Do NOT call exitFullscreen here — browser handles it natively
+          // fullscreenchange event will sync UI state
+          break;
+      }
+    } else if (currentMode === 'thumb') {
+      if (e.key === 'Escape') {
+        returnToPresentation();
+      }
+    }
+  });
+
+  // =====================================================
+  // Phase 5 Plan 02: Thumbnail overview mode
+  // =====================================================
+
+  function renderThumbnailContent(slide, index) {
+    var layout = getSlideLayout(slide);
+    var html = '';
+
+    if (slide.id === 'cover') {
+      html = '<div class="layout-cover" style="background:linear-gradient(135deg,#e8f0fe 0%,#ffffff 100%);border-top:4px solid #1a73e8;padding-top:64px;">';
+      html += '<h1 class="cover-title">' + escapeHtml(slide.title) + '</h1>';
+      if (slide.subtitle) html += '<p class="cover-subtitle">' + escapeHtml(slide.subtitle) + '</p>';
+      if (slide.bullets && slide.bullets.length) {
+        html += '<div class="cover-bullets">';
+        slide.bullets.forEach(function(b) { html += '<span>' + escapeHtml(b) + '</span>'; });
+        html += '</div>';
+      }
+      html += '</div>';
+    } else if (layout === 'code-layout') {
+      html = '<div class="layout-code">';
+      html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+      html += '<ul class="slide-bullets">';
+      if (slide.bullets) slide.bullets.forEach(function(b) { html += '<li>' + escapeHtml(b) + '</li>'; });
+      html += '</ul>';
+      if (slide.codeSnippet) {
+        var lines = slide.codeSnippet.split('\n').slice(0, 3).join('\n');
+        html += '<pre class="code-block" style="font-size:11px;"><code>' + escapeHtml(lines) + '</code></pre>';
+      }
+      html += '</div>';
+    } else if (layout === 'chain-layout') {
+      html = '<div class="layout-chain">';
+      html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+      if (slide.bullets && slide.bullets.length) {
+        html += '<ul class="slide-bullets">';
+        slide.bullets.forEach(function(b) { html += '<li>' + escapeHtml(b) + '</li>'; });
+        html += '</ul>';
+      }
+      html += '<div class="chain-table" style="opacity:0.5;">';
+      if (slide.callChain) slide.callChain.slice(0, 4).forEach(function(step, idx) {
+        html += '<div class="chain-row"><span class="chain-num">' + (idx + 1) + '</span><span class="chain-func">' + escapeHtml(step.func) + '</span><span class="chain-loc">' + escapeHtml(step.file) + ':' + step.line + '</span></div>';
+      });
+      html += '</div></div>';
+    } else if (layout === 'svg-fullwidth') {
+      html = '<div class="layout-svg" style="height:540px;display:flex;flex-direction:column;">';
+      html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+      html += '<div class="svg-container" style="flex:1;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:24px;">[架构图]</div>';
+      html += '</div>';
+    } else {
+      html = '<div class="layout-text">';
+      html += '<h2 class="slide-title">' + escapeHtml(slide.title) + '</h2>';
+      html += '<ul class="slide-bullets">';
+      if (slide.bullets) slide.bullets.forEach(function(b) { html += '<li>' + escapeHtml(b) + '</li>'; });
+      html += '</ul>';
+      html += '</div>';
+    }
+
+    return html;
+  }
+
+  function renderAllThumbnails() {
+    var grid = document.getElementById('thumb-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    slides.forEach(function(slide, idx) {
+      var card = document.createElement('div');
+      card.className = 'thumb-card';
+      if (idx === currentSlide) card.className += ' active';
+
+      var wrapper = document.createElement('div');
+      wrapper.className = 'thumb-wrapper';
+
+      var render = document.createElement('div');
+      render.className = 'thumb-render';
+      render.innerHTML = renderThumbnailContent(slide, idx);
+      wrapper.appendChild(render);
+
+      card.appendChild(wrapper);
+
+      var label = document.createElement('div');
+      label.className = 'thumb-label';
+      label.textContent = (idx + 1) + '. ' + slide.title;
+      card.appendChild(label);
+
+      card.addEventListener('click', (function(i) {
+        return function() {
+          currentSlide = i;
+          showSlideViewFromThumb();
+        };
+      })(idx));
+
+      grid.appendChild(card);
+    });
+
+    var thumbToolbar = document.getElementById('thumb-toolbar');
+    if (thumbToolbar) {
+      thumbToolbar.textContent = (currentSlide + 1) + ' / ' + slides.length;
+    }
+  }
+
+  function showThumbView() {
+    var slideView = document.getElementById('slide-view');
+    var thumbView = document.getElementById('thumb-view');
+
+    slideView.classList.add('fading-mode');
+    setTimeout(function() {
+      slideView.style.display = 'none';
+      slideView.classList.remove('fading-mode');
+      thumbView.classList.add('active');
+      renderAllThumbnails();
+      currentMode = 'thumb';
+    }, 200);
+  }
+
+  function showSlideViewFromThumb() {
+    var slideView = document.getElementById('slide-view');
+    var thumbView = document.getElementById('thumb-view');
+
+    thumbView.style.opacity = '0';
+    setTimeout(function() {
+      thumbView.classList.remove('active');
+      thumbView.style.opacity = '';
+      slideView.style.display = 'block';
+      currentMode = 'slide';
+      renderSlide(currentSlide);
+      updateToolbar();
+      updateSlideScale();
+    }, 200);
+  }
+
+  function returnToPresentation() {
+    showSlideViewFromThumb();
+  }
+
+  // =====================================================
+  // Code popup for call chain steps
+  // =====================================================
+  function showPptCodePopup(file, targetLine, snippet) {
+    var existing = document.getElementById('ppt-code-overlay');
+    if (existing) existing.remove();
+    existing = document.getElementById('ppt-code-popup');
+    if (existing) existing.remove();
+
+    var overlay = document.createElement('div');
+    overlay.id = 'ppt-code-overlay';
+    overlay.className = 'ppt-code-overlay';
+
+    var popup = document.createElement('div');
+    popup.id = 'ppt-code-popup';
+    popup.className = 'ppt-code-popup';
+
+    var header = document.createElement('div');
+    header.className = 'ppt-code-popup-header';
+    var label = document.createElement('span');
+    label.textContent = file + ' : ' + targetLine;
+    var closeBtn = document.createElement('button');
+    closeBtn.className = 'ppt-code-popup-close';
+    closeBtn.textContent = '\u00d7';
+    closeBtn.title = '关闭';
+    header.appendChild(label);
+    header.appendChild(closeBtn);
+
+    var pre = document.createElement('pre');
+    var lines = snippet.code.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var lineNum = snippet.startLine + i;
+      var lineEl = document.createElement('div');
+      lineEl.className = 'code-line';
+      if (lineNum === targetLine) lineEl.className += ' highlighted';
+      var numSpan = document.createElement('span');
+      numSpan.className = 'line-num';
+      numSpan.textContent = lineNum;
+      lineEl.appendChild(numSpan);
+      var codeSpan = document.createElement('span');
+      codeSpan.innerHTML = highlightTS(lines[i]);
+      lineEl.appendChild(codeSpan);
+      pre.appendChild(lineEl);
+    }
+
+    popup.appendChild(header);
+    popup.appendChild(pre);
+    document.body.appendChild(overlay);
+    document.body.appendChild(popup);
+
+    function closePopup() {
+      overlay.remove();
+      popup.remove();
+    }
+    closeBtn.addEventListener('click', closePopup);
+    overlay.addEventListener('click', closePopup);
+    document.addEventListener('keydown', function escHandler(ev) {
+      if (ev.key === 'Escape') {
+        closePopup();
+        document.removeEventListener('keydown', escHandler);
+      }
+    });
+  }
+
+  // =====================================================
+  // Back-to-overview button logic
+  // =====================================================
+  var svgSlideIds = ['architecture', 'flow-inbound', 'flow-tool-exec', 'flow-outbound'];
+
+  function updateBackButton() {
+    var existing = document.getElementById('back-overview-btn');
+    if (existing) existing.remove();
+
+    if (overviewSourceSlide < 0) return;
+    var currentId = slides[currentSlide] ? slides[currentSlide].id : '';
+    // Only show back button on sub-slides, not on SVG overview slides themselves
+    if (svgSlideIds.indexOf(currentId) >= 0) {
+      overviewSourceSlide = -1; // reset since we're on an overview
+      return;
+    }
+
+    var frame = document.getElementById('slide-frame');
+    if (!frame) return;
+    var btn = document.createElement('button');
+    btn.id = 'back-overview-btn';
+    btn.className = 'back-to-overview';
+    btn.textContent = '\u2190 返回导图';
+    btn.addEventListener('click', function(ev) {
+      ev.stopPropagation();
+      if (overviewSourceSlide >= 0) {
+        var target = overviewSourceSlide;
+        overviewSourceSlide = -1;
+        goToSlide(target);
+      }
+    });
+    frame.appendChild(btn);
+  }
+
+  function init() {
+    // Start button
+    document.getElementById('start-btn').addEventListener('click', function() {
+      enterPresentation();
+    });
+
+    // Toolbar buttons (D-06: SPKR-01 — visible arrow buttons)
+    document.getElementById('btn-prev').addEventListener('click', function(e) {
+      e.stopPropagation();
+      prevSlide();
+    });
+    document.getElementById('btn-next').addEventListener('click', function(e) {
+      e.stopPropagation();
+      nextSlide();
+    });
+
+    // SVG node click delegation (D-17) — tracks source for back button
+    document.getElementById('slide-frame').addEventListener('click', function(e) {
+      var node = e.target.closest('[data-module]');
+      if (!node) return;
+      var moduleId = node.getAttribute('data-module');
+      var targetSlideId = svgNodeToSlideMap[moduleId];
+      if (!targetSlideId) return;
+      var targetIndex = slides.findIndex(function(s) { return s.id === targetSlideId; });
+      if (targetIndex >= 0 && targetIndex !== currentSlide) {
+        overviewSourceSlide = currentSlide; // remember the overview diagram
+        goToSlide(targetIndex);
+      }
+    });
+
+    // Call chain row click delegation — show code popup
+    document.getElementById('slide-frame').addEventListener('click', function(e) {
+      var row = e.target.closest('.chain-row');
+      if (!row) return;
+      var file = row.getAttribute('data-file');
+      var line = parseInt(row.getAttribute('data-line'));
+      if (!file || !line) return;
+      var key = file + ':' + line;
+      if (CALL_CHAIN_CODE[key]) {
+        showPptCodePopup(file, line, CALL_CHAIN_CODE[key]);
+      }
+    });
+
+    // TOC row click delegation — navigate to section
+    document.getElementById('slide-frame').addEventListener('click', function(e) {
+      var row = e.target.closest('.toc-row');
+      if (!row) return;
+      var targetIdx = parseInt(row.getAttribute('data-goto'));
+      if (!isNaN(targetIdx)) goToSlide(targetIdx);
+    });
+
+    // Grid toggle button — D-08: click enters thumbnail overview
+    document.getElementById('btn-thumb').addEventListener('click', function(e) {
+      e.stopPropagation();
+      showThumbView();
+    });
+
+    // Back button in thumbnail view — D-14
+    document.getElementById('thumb-back-btn').addEventListener('click', function() {
+      returnToPresentation();
+    });
+
+    // Mouse click navigation — left half = prev, right half = next
+    var slideViewport = document.querySelector('.slide-viewport');
+    if (slideViewport) {
+      slideViewport.addEventListener('click', function(e) {
+        if (currentMode !== 'slide' || e.ctrlKey) return;
+        // Don't navigate if clicking interactive elements (SVG nodes, chain rows, back button)
+        if (e.target.closest('[data-module]') || e.target.closest('.chain-row') || e.target.closest('.back-to-overview')) return;
+        var rect = slideViewport.getBoundingClientRect();
+        var clickX = e.clientX - rect.left;
+        if (clickX < rect.width / 2) {
+          prevSlide();
+        } else {
+          nextSlide();
+        }
+      });
+
+      // Scroll wheel navigation — wheel down = next, wheel up = prev
+      // But allow scrolling inside scrollable elements (code blocks, chain tables)
+      var wheelLock = false;
+      slideViewport.addEventListener('wheel', function(e) {
+        if (e.ctrlKey) return; // 按住 Ctrl 时不触发翻页（浏览器缩放）
+        // Check if target is inside a scrollable element
+        var scrollable = e.target.closest('.code-block, .chain-table');
+        if (scrollable) {
+          var atTop = scrollable.scrollTop <= 0;
+          var atBottom = scrollable.scrollTop + scrollable.clientHeight >= scrollable.scrollHeight - 1;
+          var canScrollDown = e.deltaY > 0 && !atBottom;
+          var canScrollUp = e.deltaY < 0 && !atTop;
+          if (canScrollDown || canScrollUp) return; // let code block scroll naturally
+        }
+        e.preventDefault();
+        if (currentMode !== 'slide' || wheelLock) return;
+        wheelLock = true;
+        if (e.deltaY > 0 || e.deltaX > 0) {
+          nextSlide();
+        } else if (e.deltaY < 0 || e.deltaX < 0) {
+          prevSlide();
+        }
+        setTimeout(function() { wheelLock = false; }, 400);
+      }, { passive: false });
+    }
+
+    // Resize handler
+    window.addEventListener('resize', function() {
+      if (currentMode === 'slide') updateSlideScale();
+    });
+  }
+
+  init();
+
+  </script>
+</body>
+</html>

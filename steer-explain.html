@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Steer 并发消息注入 — 可视化解析</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface2: #334155;
+    --text: #f1f5f9;
+    --text-dim: #94a3b8;
+    --blue: #3b82f6;
+    --blue-glow: rgba(59,130,246,0.25);
+    --orange: #f97316;
+    --orange-glow: rgba(249,115,22,0.25);
+    --green: #22c55e;
+    --green-glow: rgba(34,197,94,0.25);
+    --red: #ef4444;
+    --red-glow: rgba(239,68,68,0.25);
+    --purple: #a855f7;
+    --yellow: #eab308;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* ===== NAV BAR ===== */
+  .nav {
+    position: fixed; top:0; left:0; right:0; z-index:100;
+    height: 48px;
+    background: rgba(15,23,42,0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--surface2);
+    display: flex; align-items: center; padding: 0 24px;
+    gap: 16px;
+  }
+  .nav-title { font-size: 14px; font-weight: 600; color: var(--orange); }
+  .nav-steps { display: flex; gap: 4px; margin-left: auto; }
+  .nav-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--surface2); cursor: pointer;
+    transition: all 0.3s;
+  }
+  .nav-dot.active { background: var(--orange); box-shadow: 0 0 8px var(--orange-glow); }
+  .nav-dot.done { background: var(--green); }
+  .nav-hint { font-size: 12px; color: var(--text-dim); }
+
+  /* ===== SLIDES ===== */
+  .slides {
+    position: relative;
+    width: 100%; height: 100vh;
+    padding-top: 48px;
+  }
+  .slide {
+    position: absolute;
+    top: 48px; left: 0; right: 0; bottom: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 32px 48px;
+    opacity: 0;
+    transform: translateX(60px);
+    transition: all 0.5s cubic-bezier(0.4,0,0.2,1);
+    pointer-events: none;
+    overflow-y: auto;
+  }
+  .slide.active {
+    opacity: 1; transform: translateX(0);
+    pointer-events: all;
+  }
+  .slide.prev {
+    opacity: 0; transform: translateX(-60px);
+  }
+
+  /* ===== COMMON ===== */
+  .slide-title {
+    font-size: 28px; font-weight: 700;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .slide-sub {
+    font-size: 15px; color: var(--text-dim);
+    text-align: center; max-width: 640px;
+    margin-bottom: 32px; line-height: 1.7;
+  }
+
+  /* ===== FLOW DIAGRAM ===== */
+  .flow {
+    display: flex; flex-direction: column;
+    gap: 2px; align-items: center;
+    position: relative;
+  }
+  .flow-row {
+    display: flex; align-items: center;
+    gap: 12px; position: relative;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: all 0.5s;
+  }
+  .flow-row.show {
+    opacity: 1; transform: translateY(0);
+  }
+
+  .box {
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-size: 14px; font-weight: 600;
+    white-space: nowrap;
+    position: relative;
+    border: 2px solid transparent;
+  }
+  .box-blue { background: var(--blue-glow); border-color: var(--blue); color: var(--blue); }
+  .box-orange { background: var(--orange-glow); border-color: var(--orange); color: var(--orange); }
+  .box-green { background: var(--green-glow); border-color: var(--green); color: var(--green); }
+  .box-red { background: var(--red-glow); border-color: var(--red); color: var(--red); }
+  .box-purple { background: rgba(168,85,247,0.2); border-color: var(--purple); color: var(--purple); }
+  .box-dim { background: var(--surface); border-color: var(--surface2); color: var(--text-dim); }
+
+  .arrow-down {
+    width: 2px; height: 24px;
+    background: var(--text-dim);
+    position: relative;
+  }
+  .arrow-down::after {
+    content: '';
+    position: absolute; bottom: -4px; left: -4px;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid var(--text-dim);
+  }
+  .arrow-down.blue { background: var(--blue); }
+  .arrow-down.blue::after { border-top-color: var(--blue); }
+  .arrow-down.orange { background: var(--orange); }
+  .arrow-down.orange::after { border-top-color: var(--orange); }
+
+  .arrow-right {
+    width: 32px; height: 2px;
+    background: var(--text-dim);
+    position: relative; flex-shrink: 0;
+  }
+  .arrow-right::after {
+    content: '';
+    position: absolute; right: -4px; top: -4px;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 6px solid var(--text-dim);
+  }
+  .arrow-right.blue { background: var(--blue); }
+  .arrow-right.blue::after { border-left-color: var(--blue); }
+  .arrow-right.orange { background: var(--orange); }
+  .arrow-right.orange::after { border-left-color: var(--orange); }
+
+  .bypass-label {
+    position: absolute;
+    right: -140px; top: 50%; transform: translateY(-50%);
+    font-size: 12px; color: var(--orange);
+    padding: 4px 10px;
+    border: 1px dashed var(--orange);
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  /* ===== SPLIT FLOW ===== */
+  .split-flow {
+    display: flex; gap: 48px;
+    align-items: flex-start;
+    position: relative;
+  }
+  .split-col {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 2px;
+  }
+  .split-label {
+    font-size: 13px; font-weight: 600;
+    margin-bottom: 8px;
+    padding: 4px 14px;
+    border-radius: 20px;
+  }
+  .split-label.blue-label { background: var(--blue-glow); color: var(--blue); }
+  .split-label.orange-label { background: var(--orange-glow); color: var(--orange); }
+
+  .divider-v {
+    position: absolute;
+    left: 50%; top: 0; bottom: 0;
+    width: 1px;
+    background: linear-gradient(to bottom, transparent, var(--surface2), transparent);
+  }
+
+  /* ===== CODE BLOCK ===== */
+  .code-block {
+    background: var(--surface);
+    border: 1px solid var(--surface2);
+    border-radius: 10px;
+    padding: 16px 20px;
+    font-family: 'Fira Code', 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.8;
+    max-width: 680px;
+    width: 100%;
+    overflow-x: auto;
+    position: relative;
+  }
+  .code-block .kw { color: var(--purple); }
+  .code-block .str { color: var(--green); }
+  .code-block .cmt { color: var(--text-dim); }
+  .code-block .fn { color: var(--blue); }
+  .code-block .hl {
+    background: var(--orange-glow);
+    border-left: 3px solid var(--orange);
+    padding-left: 10px;
+    margin-left: -13px;
+    display: block;
+  }
+  .code-label {
+    position: absolute; top: -10px; right: 16px;
+    font-size: 11px; color: var(--text-dim);
+    background: var(--surface);
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  /* ===== STEP CARDS ===== */
+  .steps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    max-width: 900px;
+    width: 100%;
+  }
+  .step-card {
+    background: var(--surface);
+    border: 1px solid var(--surface2);
+    border-radius: 14px;
+    padding: 24px 20px;
+    opacity: 0;
+    transform: translateY(20px);
+    transition: all 0.5s;
+  }
+  .step-card.show {
+    opacity: 1; transform: translateY(0);
+  }
+  .step-num {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700;
+    margin-bottom: 12px;
+  }
+  .step-num.s1 { background: var(--orange-glow); color: var(--orange); }
+  .step-num.s2 { background: var(--blue-glow); color: var(--blue); }
+  .step-num.s3 { background: var(--green-glow); color: var(--green); }
+  .step-card h3 { font-size: 15px; margin-bottom: 8px; }
+  .step-card p { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
+
+  /* ===== COMPARISON TABLE ===== */
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    max-width: 760px;
+    width: 100%;
+  }
+  .compare-col {
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 24px;
+    border: 1px solid var(--surface2);
+  }
+  .compare-col h3 {
+    font-size: 16px; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .compare-col ul {
+    list-style: none;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .compare-col li {
+    font-size: 13px; color: var(--text-dim);
+    line-height: 1.6;
+    padding-left: 16px;
+    position: relative;
+  }
+  .compare-col li::before {
+    content: '';
+    position: absolute; left: 0; top: 8px;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+  }
+  .compare-col.blue-col li::before { background: var(--blue); }
+  .compare-col.orange-col li::before { background: var(--orange); }
+  .compare-col.blue-col { border-color: rgba(59,130,246,0.3); }
+  .compare-col.orange-col { border-color: rgba(249,115,22,0.3); }
+
+  /* ===== ANIMATED PIPELINE ===== */
+  .pipeline {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    height: 360px;
+  }
+  .pipe-node {
+    position: absolute;
+    padding: 10px 18px;
+    border-radius: 10px;
+    font-size: 13px; font-weight: 600;
+    white-space: nowrap;
+    border: 2px solid transparent;
+    transition: all 0.5s;
+  }
+  .pipe-node.dim { opacity: 0.3; }
+
+  .msg-dot {
+    position: absolute;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    transition: all 0.8s cubic-bezier(0.4,0,0.2,1);
+    z-index: 10;
+  }
+  .msg-dot.blue-dot { background: var(--blue); box-shadow: 0 0 12px var(--blue-glow); }
+  .msg-dot.orange-dot { background: var(--orange); box-shadow: 0 0 12px var(--orange-glow); }
+
+  .pipe-line {
+    position: absolute;
+    background: var(--surface2);
+  }
+  .pipe-line.h { height: 2px; }
+  .pipe-line.v { width: 2px; }
+
+  /* ===== BOTTOM NAV ===== */
+  .bottom-nav {
+    position: fixed; bottom: 24px;
+    left: 50%; transform: translateX(-50%);
+    display: flex; gap: 12px; z-index: 100;
+  }
+  .btn {
+    padding: 10px 24px;
+    border-radius: 8px;
+    border: 1px solid var(--surface2);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px; font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn:hover { background: var(--surface2); }
+  .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--orange);
+    border-color: var(--orange);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #ea8c0e; }
+
+  /* ===== TAG ===== */
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .tag-blue { background: var(--blue-glow); color: var(--blue); }
+  .tag-orange { background: var(--orange-glow); color: var(--orange); }
+
+  /* ===== ANIMATED SVG ARROWS ===== */
+  .flow-svg {
+    max-width: 900px;
+    width: 100%;
+    margin-bottom: 24px;
+  }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 768px) {
+    .steps-grid { grid-template-columns: 1fr; }
+    .compare { grid-template-columns: 1fr; }
+    .split-flow { flex-direction: column; gap: 24px; }
+    .divider-v { display: none; }
+    .slide { padding: 24px 20px; }
+    .slide-title { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<div class="nav">
+  <span class="nav-title">Steer 并发消息注入</span>
+  <div class="nav-steps" id="navDots"></div>
+  <span class="nav-hint" id="navHint">按 &rarr; 或点击下一步继续</span>
+</div>
+
+<!-- SLIDES -->
+<div class="slides" id="slides">
+
+  <!-- ===== SLIDE 0: Title ===== -->
+  <div class="slide active" data-slide="0">
+    <div style="font-size: 56px; margin-bottom: 20px; text-align:center;">
+      <svg width="80" height="80" viewBox="0 0 80 80">
+        <circle cx="30" cy="40" r="12" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+        <circle cx="50" cy="40" r="12" fill="none" stroke="var(--orange)" stroke-width="2.5"/>
+        <path d="M30 52 L30 60 Q30 65 35 65 L45 65 Q50 65 50 60 L50 52" fill="none" stroke="var(--green)" stroke-width="2"/>
+      </svg>
+    </div>
+    <div class="slide-title" style="color: var(--orange);">Steer 并发消息注入模式</div>
+    <div class="slide-sub">
+      OpenClaw 框架中，如何在不中断正在处理的消息的情况下，向同一个会话注入额外消息？
+      <br><br>
+      通过 <span class="tag tag-blue">5 个步骤</span> 的交互式可视化，
+      深入理解这条"隐形消息"的完整生命周期。
+    </div>
+    <div style="display:flex;gap:12px;">
+      <span class="tag tag-blue">正常消息路径（蓝色）</span>
+      <span class="tag tag-orange">Steer 注入路径（橙色）</span>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 1: Normal Flow ===== -->
+  <div class="slide" data-slide="1">
+    <div class="slide-title">先看正常模式：消息串行处理</div>
+    <div class="slide-sub">
+      同一个 session 的消息必须排队，一条处理完才能处理下一条。<br>
+      这是默认行为 — 简单安全，但无法处理"紧急插入"。
+    </div>
+    <div class="flow" id="normalFlow">
+      <div class="flow-row"><div class="box box-blue">用户发送消息</div></div>
+      <div class="arrow-down blue"><div></div></div>
+      <div class="flow-row"><div class="box box-blue">WebSocket 接收</div></div>
+      <div class="arrow-down blue"><div></div></div>
+      <div class="flow-row">
+        <div class="box box-blue" style="min-width:200px;">Monitor（Session 串行队列）</div>
+        <div style="margin-left:8px;font-size:12px;color:var(--text-dim);">排队等候，FIFO</div>
+      </div>
+      <div class="arrow-down blue"><div></div></div>
+      <div class="flow-row"><div class="box box-blue">handleXYMessage()</div></div>
+      <div class="arrow-down blue"><div></div></div>
+      <div class="flow-row"><div class="box box-blue">Dispatcher &rarr; LLM</div></div>
+      <div class="arrow-down blue"><div></div></div>
+      <div class="flow-row"><div class="box box-green">回复发送给用户</div></div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 2: Steer Injection Overview ===== -->
+  <div class="slide" data-slide="2">
+    <div class="slide-title">Steer 模式：两条路径并存</div>
+    <div class="slide-sub">
+      当配置 <code style="color:var(--orange);background:var(--surface);padding:2px 6px;border-radius:4px;">cfg.messages.queue.mode === "steer"</code> 时，
+      第二条消息可以跳过队列，直接进入处理。
+    </div>
+    <div class="split-flow">
+      <div class="divider-v"></div>
+      <div class="split-col">
+        <div class="split-label blue-label">正常消息（第一条）</div>
+        <div class="flow-row show"><div class="box box-blue">WebSocket 接收</div></div>
+        <div class="arrow-down blue"><div></div></div>
+        <div class="flow-row show"><div class="box box-blue">Monitor 串行队列</div></div>
+        <div class="arrow-down blue"><div></div></div>
+        <div class="flow-row show"><div class="box box-blue">handleXYMessage()</div></div>
+        <div class="arrow-down blue"><div></div></div>
+        <div class="flow-row show"><div class="box box-blue">Primary Dispatcher</div></div>
+        <div class="arrow-down blue"><div></div></div>
+        <div class="flow-row show"><div class="box box-green">完整回复给用户</div></div>
+      </div>
+      <div class="split-col">
+        <div class="split-label orange-label">Steer 注入（第二条）</div>
+        <div class="flow-row show"><div class="box box-orange">tryInjectSteer() 构造假消息</div></div>
+        <div class="arrow-down orange"><div></div></div>
+        <div class="flow-row show"><div class="box box-dim" style="text-decoration:line-through;">Monitor 串行队列</div><span style="font-size:12px;color:var(--orange);margin-left:6px;">绕过!</span></div>
+        <div class="arrow-down orange"><div></div></div>
+        <div class="flow-row show"><div class="box box-orange">handleXYMessage() 直调</div></div>
+        <div class="arrow-down orange"><div></div></div>
+        <div class="flow-row show"><div class="box box-orange">Follower Dispatcher（静默）</div></div>
+        <div class="arrow-down orange"><div></div></div>
+        <div class="flow-row show"><div class="box box-dim">不发送回复</div><span style="font-size:12px;color:var(--text-dim);margin-left:6px;">静音!</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 3: Step 1 - Fake Message ===== -->
+  <div class="slide" data-slide="3">
+    <div class="slide-title">第一步：构造"假用户消息"</div>
+    <div class="slide-sub">
+      <code style="color:var(--orange);">tryInjectSteer()</code> 不是从 WebSocket 收消息，
+      而是代码自己造一条 A2A JSON-RPC 消息，伪装成用户发的。
+    </div>
+    <div class="code-block">
+      <span class="code-label">steer-injector.ts</span>
+<span class="hl"><span class="cmt">// 伪造一条 A2A 消息 — 看起来跟真用户消息一模一样</span></span>
+<span class="hl"><span class="kw">const</span> syntheticMessage = {</span>
+<span class="hl">  jsonrpc: <span class="str">"2.0"</span>,</span>
+<span class="hl">  method: <span class="str">"tasks/send"</span>,</span>
+<span class="hl">  id: <span class="str">`steer-msg-${randomUUID()}`</span>,  <span class="cmt">// 假 ID</span></span>
+<span class="hl">  params: {</span>
+<span class="hl">    sessionId,                    <span class="cmt">// 用当前活跃 session</span></span>
+<span class="hl">    id: activeTaskId,              <span class="cmt">// 用当前活跃 taskId</span></span>
+<span class="hl">    message: {</span>
+<span class="hl">      role: <span class="str">"user"</span>,             <span class="cmt">// ← 关键! 伪装成用户</span></span>
+<span class="hl">      parts: [{ kind: <span class="str">"text"</span>, text: message }],</span>
+<span class="hl">    },</span>
+<span class="hl">  },</span>
+<span class="hl">};</span>
+    </div>
+    <div style="margin-top:20px;display:flex;gap:16px;align-items:center;">
+      <span class="tag tag-orange">role: "user" 欺骗下游</span>
+      <span style="color:var(--text-dim);font-size:13px;">这条消息对 LLM 来说，就是用户说了一句话</span>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 4: Step 2 - Bypass Queue ===== -->
+  <div class="slide" data-slide="4">
+    <div class="slide-title">第二步：绕过串行队列</div>
+    <div class="slide-sub">
+      直接调用 <code style="color:var(--orange);">handleXYMessage()</code>，
+      不经过 WebSocket 和 Monitor 的 session queue。
+    </div>
+    <div class="code-block">
+      <span class="code-label">steer-injector.ts:80</span>
+
+<span class="cmt">// 不走 WebSocket，不走 Monitor 队列</span>
+<span class="cmt">// 直接调用消息处理函数</span>
+<span class="hl"><span class="kw">await</span> <span class="fn">handleXYMessage</span>({</span>
+<span class="hl">  cfg: cachedCfg,</span>
+<span class="hl">  runtime: cachedRuntime,</span>
+<span class="hl">  message: syntheticMessage,  <span class="cmt">// 假消息塞进去</span></span>
+<span class="hl">  accountId: cachedAccountId,</span>
+<span class="hl">});</span>
+    </div>
+    <div style="margin-top:24px;max-width:680px;width:100%;">
+      <div class="compare">
+        <div class="compare-col blue-col">
+          <h3 style="color:var(--blue);">正常消息路径</h3>
+          <ul>
+            <li>WebSocket 接收原始数据</li>
+            <li>Monitor 的 session queue 排队</li>
+            <li>串行执行，保证顺序</li>
+          </ul>
+        </div>
+        <div class="compare-col orange-col">
+          <h3 style="color:var(--orange);">Steer 注入路径</h3>
+          <ul>
+            <li>代码构造 syntheticMessage</li>
+            <li>直接调 handleXYMessage()</li>
+            <li>并发执行，不等前一条</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 5: Step 3 - Follower Silent ===== -->
+  <div class="slide" data-slide="5">
+    <div class="slide-title">第三步：Follower 自我静默</div>
+    <div class="slide-sub">
+      bot.ts 检测到这是第二条消息，标记为 <code style="color:var(--orange);">isSteerFollower</code>，
+      follower dispatcher 在完成时跳过 final response。
+    </div>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-num s1">1</div>
+        <h3>检测第二条消息</h3>
+        <p>
+          <code>isSteerMode && hasActiveTask(sessionId)</code><br>
+          发现有活跃任务在跑 = 我是第二条
+        </p>
+      </div>
+      <div class="step-card">
+        <div class="step-num s2">2</div>
+        <h3>切换 taskId</h3>
+        <p>
+          TaskManager 把当前 sessionId 的 taskId 更新为第二条消息的 id。
+          引用计数 +1，防止过早清理。
+        </p>
+      </div>
+      <div class="step-card">
+        <div class="step-num s3">3</div>
+        <h3>Follower 静默收尾</h3>
+        <p>
+          dispatcher 的 onIdle 钩子检测到 isSteerFollower，
+          直接 return — 不发送任何 final response。
+        </p>
+      </div>
+    </div>
+    <div class="code-block" style="margin-top:24px;max-width:680px;">
+      <span class="code-label">reply-dispatcher.ts:221</span>
+
+<span class="cmt">// follower 的 onIdle 钩子</span>
+<span class="kw">if</span> (isSteerFollower) {
+  <span class="fn">log</span>(<span class="str">"Steer follower - skipping final response"</span>);
+<span class="hl">  <span class="kw">return</span>;  <span class="cmt">// ← 直接返回，不发任何东西!</span></span>
+}
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 6: Full Animated Pipeline ===== -->
+  <div class="slide" data-slide="6">
+    <div class="slide-title">完整流程动画</div>
+    <div class="slide-sub">
+      蓝色圆点 = 正常用户消息 &nbsp;|&nbsp; 橙色圆点 = Steer 注入消息<br>
+      观察橙色如何跳过队列，直接进入处理。
+    </div>
+    <div class="pipeline" id="pipeline">
+      <!-- Will be rendered by JS -->
+    </div>
+    <div style="display:flex;gap:12px;margin-top:16px;">
+      <button class="btn btn-primary" onclick="startPipelineAnim()" id="animBtn">播放动画</button>
+      <button class="btn" onclick="resetPipelineAnim()">重置</button>
+    </div>
+  </div>
+
+  <!-- ===== SLIDE 7: Summary ===== -->
+  <div class="slide" data-slide="7">
+    <div class="slide-title">核心设计总结</div>
+    <div class="slide-sub">
+      Steer 注入的本质：代码自己造一条"假用户消息"，直接塞进处理链路，同时让这条消息的输出通道静音。
+    </div>
+    <div style="max-width:700px;width:100%;display:flex;flex-direction:column;gap:16px;">
+      <div style="background:var(--surface);border:1px solid var(--surface2);border-radius:12px;padding:20px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <span style="font-size:20px;">&#9889;</span>
+          <span style="font-size:15px;font-weight:600;">三个关键机制</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--text-dim);line-height:1.7;">
+          <div><span style="color:var(--orange);font-weight:600;">1. 伪造消息</span> &mdash; syntheticMessage 用 role:"user" 欺骗下游，让 LLM 认为是用户在说话</div>
+          <div><span style="color:var(--blue);font-weight:600;">2. 绕过队列</span> &mdash; 直接调 handleXYMessage()，不经过 Monitor 的串行 queue</div>
+          <div><span style="color:var(--green);font-weight:600;">3. 静默收尾</span> &mdash; Follower dispatcher 在 onIdle 时 return，不发送 final response</div>
+        </div>
+      </div>
+      <div style="background:var(--surface);border:1px solid rgba(249,115,22,0.3);border-radius:12px;padding:20px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <span style="font-size:15px;font-weight:600;color:var(--orange);">实际用途</span>
+        </div>
+        <div style="font-size:13px;color:var(--text-dim);line-height:1.8;">
+          <div>&#8226; <b>自演进提示</b> &mdash; 系统向活跃会话注入自演进功能提醒</div>
+          <div>&#8226; <b>安全中断</b> &mdash; CSPL 检测到风险时注入警告消息</div>
+          <div>&#8226; <b>系统通知</b> &mdash; 不中断用户对话的静默推送</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- BOTTOM NAV -->
+<div class="bottom-nav">
+  <button class="btn" id="prevBtn" onclick="prevSlide()" disabled>&larr; 上一步</button>
+  <button class="btn btn-primary" id="nextBtn" onclick="nextSlide()">下一步 &rarr;</button>
+</div>
+
+<script>
+const TOTAL = 8;
+let current = 0;
+
+const slides = document.querySelectorAll('.slide');
+const dots = document.getElementById('navDots');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+
+// Create dots
+for (let i = 0; i < TOTAL; i++) {
+  const d = document.createElement('div');
+  d.className = 'nav-dot' + (i === 0 ? ' active' : '');
+  d.onclick = () => goTo(i);
+  dots.appendChild(d);
+}
+
+function goTo(n) {
+  if (n < 0 || n >= TOTAL) return;
+  const dir = n > current ? 1 : -1;
+
+  slides[current].classList.remove('active');
+  slides[current].classList.add(dir > 0 ? 'prev' : '');
+
+  current = n;
+  slides[current].classList.remove('prev');
+  slides[current].classList.add('active');
+
+  // Update dots
+  document.querySelectorAll('.nav-dot').forEach((d, i) => {
+    d.className = 'nav-dot';
+    if (i < current) d.classList.add('done');
+    if (i === current) d.classList.add('active');
+  });
+
+  prevBtn.disabled = current === 0;
+  nextBtn.textContent = current === TOTAL - 1 ? '返回首页' : '下一步 →';
+
+  // Trigger step animations
+  triggerSlideAnim(current);
+}
+
+function nextSlide() {
+  if (current === TOTAL - 1) goTo(0);
+  else goTo(current + 1);
+}
+function prevSlide() { goTo(current - 1); }
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+});
+
+// Slide-specific animations
+function triggerSlideAnim(n) {
+  if (n === 1) animateNormalFlow();
+  if (n === 5) animateStepCards();
+}
+
+function animateNormalFlow() {
+  const rows = document.querySelectorAll('#normalFlow .flow-row');
+  rows.forEach((r, i) => {
+    setTimeout(() => r.classList.add('show'), i * 300);
+  });
+}
+
+function animateStepCards() {
+  const cards = document.querySelectorAll('.step-card');
+  cards.forEach((c, i) => {
+    setTimeout(() => c.classList.add('show'), i * 250);
+  });
+}
+
+// ===== PIPELINE ANIMATION =====
+const pipePositions = {
+  'user':     { x: 50, y: 20 },
+  'ws':       { x: 200, y: 20 },
+  'monitor':  { x: 370, y: 20 },
+  'handler':  { x: 540, y: 20 },
+  'dispatch': { x: 540, y: 100 },
+  'llm':      { x: 540, y: 180 },
+  'reply':    { x: 540, y: 260 },
+  'steer':    { x: 200, y: 140 },
+};
+
+function initPipeline() {
+  const el = document.getElementById('pipeline');
+  if (!el) return;
+
+  const nodes = [
+    { id: 'user', label: '用户', type: 'blue' },
+    { id: 'ws', label: 'WebSocket', type: 'blue' },
+    { id: 'monitor', label: 'Monitor 队列', type: 'blue' },
+    { id: 'handler', label: 'handleXYMessage', type: 'blue' },
+    { id: 'dispatch', label: 'Dispatcher', type: 'blue' },
+    { id: 'llm', label: 'LLM', type: 'green' },
+    { id: 'reply', label: '回复用户', type: 'green' },
+    { id: 'steer', label: 'tryInjectSteer()', type: 'orange' },
+  ];
+
+  nodes.forEach(n => {
+    const pos = pipePositions[n.id];
+    const div = document.createElement('div');
+    div.className = `pipe-node box-${n.type}`;
+    div.style.left = pos.x + 'px';
+    div.style.top = pos.y + 'px';
+    div.textContent = n.label;
+    div.id = 'pipe-' + n.id;
+    el.appendChild(div);
+  });
+
+  // Draw connections (blue path)
+  const bluePath = ['user','ws','monitor','handler'];
+  for (let i = 0; i < bluePath.length - 1; i++) {
+    const a = pipePositions[bluePath[i]];
+    const b = pipePositions[bluePath[i+1]];
+    drawLine(el, a.x + 60, a.y + 14, b.x, b.y + 14, 'var(--blue)');
+  }
+
+  // handler → dispatch → llm → reply (vertical)
+  drawLine(el, 540 + 50, 20 + 28, 540 + 50, 100 + 14, 'var(--blue)');
+  drawLine(el, 540 + 50, 100 + 28, 540 + 50, 180 + 14, 'var(--blue)');
+  drawLine(el, 540 + 50, 180 + 28, 540 + 50, 260 + 14, 'var(--green)');
+
+  // steer → handler (bypass)
+  drawLine(el, 200 + 60, 140 + 14, 540, 20 + 14, 'var(--orange)', true);
+
+  // Bypass label
+  const bypassLabel = document.createElement('div');
+  bypassLabel.style.cssText = `
+    position:absolute; left:300px; top:60px;
+    font-size:11px; color:var(--orange);
+    border:1px dashed var(--orange);
+    padding:3px 8px; border-radius:4px;
+  `;
+  bypassLabel.textContent = '绕过队列!';
+  el.appendChild(bypassLabel);
+}
+
+function drawLine(parent, x1, y1, x2, y2, color, dashed) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.style.cssText = `position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;`;
+  svg.setAttribute('viewBox', '0 0 900 360');
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  line.setAttribute('x1', x1);
+  line.setAttribute('y1', y1);
+  line.setAttribute('x2', x2);
+  line.setAttribute('y2', y2);
+  line.setAttribute('stroke', color);
+  line.setAttribute('stroke-width', '2');
+  if (dashed) line.setAttribute('stroke-dasharray', '6,4');
+  svg.appendChild(line);
+  parent.appendChild(svg);
+}
+
+let animRunning = false;
+function startPipelineAnim() {
+  if (animRunning) return;
+  animRunning = true;
+  document.getElementById('animBtn').textContent = '播放中...';
+
+  const el = document.getElementById('pipeline');
+
+  // Create dots
+  const blueDot = document.createElement('div');
+  blueDot.className = 'msg-dot blue-dot';
+  blueDot.style.left = '50px';
+  blueDot.style.top = '24px';
+  el.appendChild(blueDot);
+
+  // Blue path animation
+  const blueSteps = [
+    { x: 50, y: 24 },
+    { x: 200, y: 24 },
+    { x: 370, y: 24 },
+    { x: 540, y: 24 },
+    { x: 540, y: 104 },
+    { x: 540, y: 184 },
+    { x: 540, y: 264 },
+  ];
+
+  let step = 0;
+  function moveBlue() {
+    if (step >= blueSteps.length) return;
+    const pos = blueSteps[step];
+    blueDot.style.left = pos.x + 'px';
+    blueDot.style.top = pos.y + 'px';
+    step++;
+    if (step < blueSteps.length) setTimeout(moveBlue, 600);
+  }
+  moveBlue();
+
+  // Orange dot appears after blue reaches handler
+  setTimeout(() => {
+    const orangeDot = document.createElement('div');
+    orangeDot.className = 'msg-dot orange-dot';
+    orangeDot.style.left = '200px';
+    orangeDot.style.top = '144px';
+    el.appendChild(orangeDot);
+
+    // Orange path: steer → handler (bypasses monitor)
+    setTimeout(() => {
+      orangeDot.style.left = '540px';
+      orangeDot.style.top = '28px';
+    }, 400);
+
+    // Orange follows to dispatcher
+    setTimeout(() => {
+      orangeDot.style.left = '540px';
+      orangeDot.style.top = '104px';
+    }, 1000);
+
+    // Orange fades out (follower silent)
+    setTimeout(() => {
+      orangeDot.style.opacity = '0.2';
+      orangeDot.style.transform = 'scale(0.5)';
+      animRunning = false;
+      document.getElementById('animBtn').textContent = '重新播放';
+    }, 1600);
+  }, 1800);
+}
+
+function resetPipelineAnim() {
+  const el = document.getElementById('pipeline');
+  el.querySelectorAll('.msg-dot').forEach(d => d.remove());
+  animRunning = false;
+  document.getElementById('animBtn').textContent = '播放动画';
+}
+
+// Init
+initPipeline();
+triggerSlideAnim(0);
+</script>
+
+</body>
+</html>
